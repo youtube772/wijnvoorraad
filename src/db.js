@@ -1,0 +1,118 @@
+// Database: één centrale SQLite-database (later eenvoudig te vervangen door Postgres).
+const Database = require('better-sqlite3');
+const path = require('path');
+
+const db = new Database(process.env.DB_PATH || path.join(__dirname, '..', 'wijn.db'));
+db.pragma('journal_mode = WAL');
+db.pragma('foreign_keys = ON');
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS bedrijven (
+  id INTEGER PRIMARY KEY,
+  code TEXT UNIQUE NOT NULL,          -- bv. 'VINONAIR', 'BEVCO'
+  naam TEXT NOT NULL,
+  kvk TEXT, btw_nummer TEXT, adres TEXT, iban TEXT,
+  factuur_prefix TEXT NOT NULL,       -- bv. 'VIN', 'BEV'
+  api_key TEXT UNIQUE NOT NULL,
+  is_inkoopentiteit INTEGER NOT NULL DEFAULT 0  -- het bedrijf dat inkoopt en doorbelast
+);
+
+CREATE TABLE IF NOT EXISTS leveranciers (
+  id INTEGER PRIMARY KEY,
+  naam TEXT NOT NULL, land TEXT, contact TEXT, email TEXT
+);
+
+-- Wijnkaart: de centrale productinformatie
+CREATE TABLE IF NOT EXISTS wijnen (
+  id INTEGER PRIMARY KEY,
+  sku TEXT UNIQUE NOT NULL,
+  naam TEXT NOT NULL,
+  producent TEXT, land TEXT, regio TEXT, druiven TEXT,
+  kleur TEXT CHECK (kleur IN ('rood','wit','rosé','mousserend','dessert','overig')),
+  jaargang INTEGER,
+  inhoud_cl INTEGER DEFAULT 75,
+  alcohol REAL,
+  ean TEXT,
+  omschrijving TEXT, smaakprofiel TEXT, spijs TEXT,
+  btw_tarief REAL NOT NULL DEFAULT 21,
+  leverancier_id INTEGER REFERENCES leveranciers(id),
+  minimum_voorraad INTEGER DEFAULT 0,
+  actief INTEGER NOT NULL DEFAULT 1,
+  shopify_variant_id TEXT,
+  aangemaakt TEXT DEFAULT (datetime('now'))
+);
+
+-- Prijs per bedrijf (verkoop/doorbelasting), excl. btw
+CREATE TABLE IF NOT EXISTS prijzen (
+  wijn_id INTEGER NOT NULL REFERENCES wijnen(id),
+  bedrijf_id INTEGER NOT NULL REFERENCES bedrijven(id),
+  verkoopprijs REAL,        -- naar eindklant
+  intern_tarief REAL,       -- doorbelasting vanuit inkoopentiteit
+  PRIMARY KEY (wijn_id, bedrijf_id)
+);
+
+CREATE TABLE IF NOT EXISTS locaties (
+  id INTEGER PRIMARY KEY,
+  code TEXT UNIQUE NOT NULL, naam TEXT NOT NULL
+);
+
+-- Inkoop
+CREATE TABLE IF NOT EXISTS inkooporders (
+  id INTEGER PRIMARY KEY,
+  leverancier_id INTEGER NOT NULL REFERENCES leveranciers(id),
+  referentie TEXT, besteldatum TEXT, status TEXT NOT NULL DEFAULT 'besteld'
+    CHECK (status IN ('concept','besteld','deels_ontvangen','ontvangen')),
+  opmerking TEXT
+);
+CREATE TABLE IF NOT EXISTS inkoopregels (
+  id INTEGER PRIMARY KEY,
+  inkooporder_id INTEGER NOT NULL REFERENCES inkooporders(id),
+  wijn_id INTEGER NOT NULL REFERENCES wijnen(id),
+  aantal INTEGER NOT NULL, ontvangen INTEGER NOT NULL DEFAULT 0,
+  inkoopprijs REAL NOT NULL     -- per fles excl. btw, incl. accijns/transport indien gewenst
+);
+
+-- Voorraadmutaties: het grootboek. Voorraad = som van mutaties. Nooit wijzigen, alleen toevoegen.
+CREATE TABLE IF NOT EXISTS mutaties (
+  id INTEGER PRIMARY KEY,
+  tijd TEXT NOT NULL DEFAULT (datetime('now')),
+  wijn_id INTEGER NOT NULL REFERENCES wijnen(id),
+  locatie_id INTEGER NOT NULL REFERENCES locaties(id),
+  aantal INTEGER NOT NULL,              -- + is erbij, - is eraf
+  type TEXT NOT NULL CHECK (type IN ('inkoop','verkoop','reservering','vrijgave','correctie','breuk','proeverij','overboeking')),
+  bedrijf_id INTEGER REFERENCES bedrijven(id),  -- welk bedrijf veroorzaakte de mutatie
+  kostprijs REAL,                       -- per fles, voor waardering en marge
+  referentie TEXT,                      -- ordernummer, factuurnummer, etc.
+  bron TEXT,                            -- 'api','shopify','admin','mcp'
+  idempotentie_sleutel TEXT UNIQUE,     -- voorkomt dubbele boekingen bij retries/webhooks
+  opmerking TEXT,
+  intercompany_factuur_id INTEGER REFERENCES facturen(id)  -- al doorbelast?
+);
+CREATE INDEX IF NOT EXISTS idx_mut_wijn ON mutaties(wijn_id, locatie_id);
+
+-- Facturen (naar klant of intercompany)
+CREATE TABLE IF NOT EXISTS facturen (
+  id INTEGER PRIMARY KEY,
+  nummer TEXT UNIQUE NOT NULL,
+  bedrijf_id INTEGER NOT NULL REFERENCES bedrijven(id),     -- afzender
+  soort TEXT NOT NULL CHECK (soort IN ('klant','intercompany')),
+  klant_naam TEXT NOT NULL, klant_adres TEXT, klant_btw TEXT,
+  ontvanger_bedrijf_id INTEGER REFERENCES bedrijven(id),
+  datum TEXT NOT NULL, vervaldatum TEXT,
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('concept','open','betaald','gecrediteerd')),
+  referentie TEXT,
+  totaal_excl REAL NOT NULL DEFAULT 0, totaal_btw REAL NOT NULL DEFAULT 0, totaal_incl REAL NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS factuurregels (
+  id INTEGER PRIMARY KEY,
+  factuur_id INTEGER NOT NULL REFERENCES facturen(id),
+  wijn_id INTEGER REFERENCES wijnen(id),
+  omschrijving TEXT NOT NULL, aantal REAL NOT NULL, prijs REAL NOT NULL, btw_tarief REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS nummering (
+  bedrijf_id INTEGER NOT NULL, jaar INTEGER NOT NULL, laatste INTEGER NOT NULL,
+  PRIMARY KEY (bedrijf_id, jaar)
+);
+`);
+
+module.exports = db;

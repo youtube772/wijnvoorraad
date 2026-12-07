@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wijnvoorraad beheer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: rustig, zakelijk kelderboek. IDEA: het kelderregister — elke fles een regel.
+   COLOUR: bordeaux #6d1a36 als vlak, kalk-wit grond, accent mosterd. TYPE: Fraunces koppen, Inter tekst. LAYOUT: balk boven, tabbladen, tabellen. */
+:root{color-scheme:light dark;--bg:light-dark(#fbf8f6,#141012);--ink:light-dark(#1b1418,#f1e9ec);--muted:light-dark(#6b5e64,#a8999f);
+--wine:#6d1a36;--line:light-dark(#e6dde1,#33282d);--card:light-dark(#fff,#1d171a);--warn:light-dark(#b45309,#f0a35b);--bad:light-dark(#b91c1c,#f87171);--ok:light-dark(#15803d,#4ade80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif}
+header{background:var(--wine);color:#fff;padding:18px max(4vw,16px) 0}
+h1{font:600 26px/1.1 Fraunces,Georgia,serif;margin:0 0 14px}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav button{background:none;border:0;color:#f3dfe6;font:500 15px Inter,sans-serif;padding:10px 14px;border-radius:8px 8px 0 0;cursor:pointer;min-height:44px}
+nav button[aria-selected=true]{background:var(--bg);color:var(--ink)}
+main{padding:24px max(4vw,16px);max-width:1240px}
+h2{font:600 22px/1.2 Fraunces,Georgia,serif;margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 18px}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:20px}
+.kpi div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+.kpi b{display:block;font:600 26px Fraunces,serif}.kpi span{color:var(--muted);font-size:13px}
+.scroll{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:10px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-weight:500;color:var(--muted);font-size:13px;padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:9px 12px;border-bottom:1px solid var(--line)}tr:last-child td{border-bottom:0}
+.r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tag{font-size:12px;padding:2px 8px;border-radius:99px;background:color-mix(in srgb,currentColor 12%,transparent)}
+.laag{color:var(--warn)}.neg{color:var(--bad)}.ok{color:var(--ok)}
+form{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin:18px 0}
+form h3{grid-column:1/-1;margin:0;font-size:16px}
+label{display:grid;gap:4px;font-size:13px;color:var(--muted)}
+input,select,textarea{font:16px Inter,sans-serif;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);min-height:44px}
+button.b{background:var(--wine);color:#fff;border:0;border-radius:8px;padding:10px 16px;font:500 15px Inter,sans-serif;cursor:pointer;min-height:44px;align-self:end}
+button.s{background:none;border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:6px 10px;cursor:pointer;min-height:36px}
+:focus-visible{outline:3px solid #d4a72c;outline-offset:2px}
+#melding{position:fixed;bottom:16px;right:16px;max-width:420px;padding:12px 16px;border-radius:10px;background:var(--ink);color:var(--bg);display:none}
+#login{max-width:440px;margin:10vh auto;padding:24px}
+.zoek{max-width:320px;margin-bottom:12px}
+</style>
+</head>
+<body>
+<div id="login">
+  <h1 style="color:var(--wine)">Wijnvoorraad</h1>
+  <p class="sub">Centrale wijnkaart, voorraad, inkoop en facturatie voor alle bedrijven.</p>
+  <form id="loginForm" style="grid-template-columns:1fr"><label>API-sleutel (beheer of bedrijf)<input id="key" type="password" autocomplete="current-password" required></label><button class="b">Inloggen</button></form>
+</div>
+<div id="app" hidden>
+  <header><h1>Wijnvoorraad <span id="wie" style="font:400 15px Inter;opacity:.8"></span></h1>
+    <nav role="tablist" id="tabs"></nav></header>
+  <main id="view"></main>
+</div>
+<div id="melding" role="status"></div>
+<script>
+{
+const $ = (q) => document.querySelector(q);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const eur = (n) => n == null ? '—' : new Intl.NumberFormat('nl-NL',{style:'currency',currency:'EUR'}).format(n);
+let KEY = sessionStorage.getItem('wvkey') || '', IK = null, tab = location.hash.slice(1) || 'voorraad';
+
+async function api(pad, opties = {}) {
+  const r = await fetch('/api' + pad, { ...opties, headers: { Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json' },
+    body: opties.body ? JSON.stringify(opties.body) : undefined });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.fout || r.statusText);
+  return data;
+}
+function meld(t, fout) { const m = $('#melding'); m.textContent = t; m.style.background = fout ? 'var(--bad)' : ''; m.style.display = 'block'; clearTimeout(meld.t); meld.t = setTimeout(() => m.style.display = 'none', 4000); }
+const formData = (f) => Object.fromEntries([...new FormData(f)].filter(([, v]) => v !== '').map(([k, v]) => [k, /^-?\d+(\.\d+)?$/.test(v) && !['sku','ean','shopify_variant_id','referentie'].includes(k) ? Number(v) : v]));
+
+const TABS = { voorraad: 'Voorraad', wijnen: 'Wijnkaart', inkoop: 'Inkoop', mutaties: 'Mutaties', facturen: 'Facturen' };
+
+async function start() {
+  try { IK = await api('/ik'); } catch { sessionStorage.removeItem('wvkey'); $('#login').hidden = false; $('#app').hidden = true; return; }
+  sessionStorage.setItem('wvkey', KEY);
+  $('#login').hidden = true; $('#app').hidden = false;
+  $('#wie').textContent = '· ' + IK.naam + (IK.admin ? ' (beheer)' : '');
+  render();
+}
+function render() {
+  const zichtbaar = Object.keys(TABS).filter((t) => IK.admin || !['inkoop'].includes(t));
+  if (!zichtbaar.includes(tab)) tab = 'voorraad';
+  $('#tabs').innerHTML = zichtbaar.map((t) => `<button role="tab" data-tab="${t}" aria-selected="${t === tab}">${TABS[t]}</button>`).join('');
+  $('#view').innerHTML = '<p class="sub">Laden…</p>';
+  VIEWS[tab]().catch((e) => { $('#view').innerHTML = `<p class="neg">${esc(e.message)}</p>`; });
+}
+
+const VIEWS = {
+  async voorraad() {
+    const v = await api('/voorraad');
+    const flessen = v.reduce((s, r) => s + r.fysiek, 0);
+    const waarde = v.reduce((s, r) => s + Math.max(0, r.fysiek) * (r.kostprijs || 0), 0);
+    const laag = v.filter((r) => r.onder_minimum).length;
+    $('#view').innerHTML = `<h2>Voorraad</h2><p class="sub">Beschikbaar = fysiek minus gereserveerd. Dit getal zien alle webshops en apps.</p>
+      <div class="kpi"><div><b>${flessen}</b><span>flessen fysiek</span></div><div><b>${v.reduce((s, r) => s + r.gereserveerd, 0)}</b><span>gereserveerd</span></div>
+      ${IK.admin ? `<div><b>${eur(waarde)}</b><span>voorraadwaarde (kostprijs)</span></div>` : ''}<div><b class="${laag ? 'laag' : 'ok'}">${laag}</b><span>wijnen onder minimum</span></div></div>
+      <input class="zoek" id="zoek" type="search" placeholder="Zoek wijn…" aria-label="Zoek wijn">
+      <div class="scroll"><table><thead><tr><th>Wijn</th><th>SKU</th><th class="r">Fysiek</th><th class="r">Gereserveerd</th><th class="r">Beschikbaar</th><th class="r">Minimum</th>${IK.admin ? '<th class="r">Kostprijs</th>' : ''}</tr></thead>
+      <tbody id="rijen">${v.map((r) => `<tr data-z="${esc((r.naam + ' ' + r.sku).toLowerCase())}"><td>${esc(r.naam)} ${esc(r.jaargang || '')}</td><td>${esc(r.sku)}</td>
+        <td class="r">${r.fysiek}</td><td class="r">${r.gereserveerd}</td>
+        <td class="r ${r.beschikbaar < 0 ? 'neg' : r.onder_minimum ? 'laag' : ''}"><b>${r.beschikbaar}</b>${r.beschikbaar < 0 ? ' <span class="tag">oversell</span>' : r.onder_minimum ? ' <span class="tag">bijbestellen</span>' : ''}</td>
+        <td class="r">${r.minimum_voorraad}</td>${IK.admin ? `<td class="r">${eur(r.kostprijs)}</td>` : ''}</tr>`).join('')}</tbody></table></div>
+      ${IK.admin ? `<form id="corr"><h3>Correctie of breuk boeken</h3>
+        <label>SKU<select name="sku">${v.map((r) => `<option value="${esc(r.sku)}">${esc(r.naam)}</option>`).join('')}</select></label>
+        <label>Aantal (+ of −)<input name="aantal" type="number" step="1" required></label>
+        <label>Soort<select name="type"><option value="correctie">Telling/correctie</option><option value="breuk">Breuk</option></select></label>
+        <label>Opmerking<input name="opmerking"></label><button class="b">Boeken</button></form>` : ''}`;
+    $('#zoek').oninput = (e) => { const q = e.target.value.toLowerCase(); for (const tr of $('#rijen').rows) tr.hidden = !tr.dataset.z.includes(q); };
+    $('#corr')?.addEventListener('submit', async (e) => { e.preventDefault();
+      try { await api('/correcties', { method: 'POST', body: formData(e.target) }); meld('Geboekt'); render(); } catch (x) { meld(x.message, 1); } });
+  },
+
+  async wijnen() {
+    const [w, lev, bedr] = await Promise.all([api('/wijnen'), api('/leveranciers'), api('/bedrijven')]);
+    $('#view').innerHTML = `<h2>Wijnkaart</h2><p class="sub">Eén centrale bron voor productinformatie. Prijzen gelden per bedrijf${IK.admin ? '' : ' (je ziet die van ' + esc(IK.naam) + ')'}.</p>
+      <div class="scroll"><table><thead><tr><th>Wijn</th><th>Producent</th><th>Herkomst</th><th>Kleur</th><th>Druiven</th>${IK.admin ? '<th class="r">Kostprijs</th>' : ''}<th class="r">Verkoopprijs</th><th class="r">Intern tarief</th></tr></thead>
+      <tbody>${w.map((r) => `<tr><td><b>${esc(r.naam)}</b> ${esc(r.jaargang || '')}<br><small class="sub">${esc(r.sku)}</small></td><td>${esc(r.producent)}</td>
+        <td>${esc([r.regio, r.land].filter(Boolean).join(', '))}</td><td>${esc(r.kleur)}</td><td>${esc(r.druiven)}</td>
+        ${IK.admin ? `<td class="r">${eur(r.kostprijs)}</td>` : ''}<td class="r">${eur(r.verkoopprijs)}</td><td class="r">${eur(r.intern_tarief)}</td></tr>`).join('')}</tbody></table></div>
+      ${IK.admin ? `<form id="nieuw"><h3>Wijn toevoegen</h3>
+        <label>SKU<input name="sku" required></label><label>Naam<input name="naam" required></label><label>Producent<input name="producent"></label>
+        <label>Land<input name="land"></label><label>Regio<input name="regio"></label><label>Druiven<input name="druiven"></label>
+        <label>Kleur<select name="kleur">${['rood','wit','rosé','mousserend','dessert','overig'].map((k) => `<option>${k}</option>`).join('')}</select></label>
+        <label>Jaargang<input name="jaargang" type="number"></label><label>Alcohol %<input name="alcohol" type="number" step="0.1"></label>
+        <label>Inhoud (cl)<input name="inhoud_cl" type="number" value="75"></label><label>EAN<input name="ean"></label>
+        <label>Leverancier<select name="leverancier_id"><option value="">—</option>${lev.map((l) => `<option value="${l.id}">${esc(l.naam)}</option>`).join('')}</select></label>
+        <label>Minimumvoorraad<input name="minimum_voorraad" type="number" value="0"></label><label>Shopify variant-id<input name="shopify_variant_id"></label>
+        <label style="grid-column:1/-1">Omschrijving<textarea name="omschrijving" rows="2"></textarea></label><button class="b">Opslaan</button></form>
+      <form id="prijs"><h3>Prijs instellen per bedrijf</h3>
+        <label>Wijn<select name="sku">${w.map((r) => `<option value="${esc(r.sku)}">${esc(r.naam)}</option>`).join('')}</select></label>
+        <label>Bedrijf<select name="bedrijf">${bedr.map((b) => `<option value="${esc(b.code)}">${esc(b.naam)}</option>`).join('')}</select></label>
+        <label>Verkoopprijs excl. btw<input name="verkoopprijs" type="number" step="0.01"></label>
+        <label>Intern tarief excl. btw<input name="intern_tarief" type="number" step="0.01"></label><button class="b">Opslaan</button></form>` : ''}`;
+    $('#nieuw')?.addEventListener('submit', async (e) => { e.preventDefault();
+      try { await api('/wijnen', { method: 'POST', body: formData(e.target) }); meld('Wijn toegevoegd'); render(); } catch (x) { meld(x.message, 1); } });
+    $('#prijs')?.addEventListener('submit', async (e) => { e.preventDefault(); const { sku, bedrijf, ...p } = formData(e.target);
+      try { await api(`/wijnen/${encodeURIComponent(sku)}/prijzen/${bedrijf}`, { method: 'PUT', body: p }); meld('Prijs opgeslagen'); render(); } catch (x) { meld(x.message, 1); } });
+  },
+
+  async inkoop() {
+    const [orders, lev, w, loc] = await Promise.all([api('/inkooporders'), api('/leveranciers'), api('/wijnen'), api('/locaties')]);
+    $('#view').innerHTML = `<h2>Inkoop</h2><p class="sub">Bij ontvangst komen de flessen op voorraad tegen de inkoopprijs; daaruit volgt de gemiddelde kostprijs.</p>
+      <div class="scroll"><table><thead><tr><th>#</th><th>Leverancier</th><th>Referentie</th><th>Datum</th><th>Regels</th><th class="r">Totaal</th><th>Status</th><th></th></tr></thead>
+      <tbody>${orders.map((o) => `<tr><td>${o.id}</td><td>${esc(o.leverancier)}</td><td>${esc(o.referentie)}</td><td>${esc(o.besteldatum)}</td>
+        <td>${o.regels.map((r) => `${r.ontvangen}/${r.aantal} × ${esc(r.naam)}`).join('<br>')}</td><td class="r">${eur(o.totaal)}</td>
+        <td><span class="tag ${o.status === 'ontvangen' ? 'ok' : 'laag'}">${esc(o.status.replace('_', ' '))}</span></td>
+        <td>${o.status !== 'ontvangen' ? `<button class="s" data-ontvang="${o.id}">Ontvangen</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="8">Nog geen inkooporders.</td></tr>'}</tbody></table></div>
+      <label style="max-width:260px;margin-top:12px">Ontvangen op locatie<select id="ontvLoc">${loc.map((l) => `<option value="${esc(l.code)}">${esc(l.naam)}</option>`).join('')}</select></label>
+      <form id="po"><h3>Nieuwe inkooporder</h3>
+        <label>Leverancier<select name="leverancier_id" required>${lev.map((l) => `<option value="${l.id}">${esc(l.naam)}</option>`).join('')}</select></label>
+        <label>Referentie<input name="referentie"></label>
+        <label>Wijn<select name="sku">${w.map((r) => `<option value="${esc(r.sku)}">${esc(r.naam)} ${esc(r.jaargang || '')}</option>`).join('')}</select></label>
+        <label>Aantal flessen<input name="aantal" type="number" min="1" required></label>
+        <label>Inkoopprijs per fles<input name="inkoopprijs" type="number" step="0.01" required></label><button class="b">Bestellen</button></form>
+      <form id="lev"><h3>Leverancier toevoegen</h3><label>Naam<input name="naam" required></label><label>Land<input name="land"></label>
+        <label>Contact<input name="contact"></label><label>E-mail<input name="email" type="email"></label><button class="b">Toevoegen</button></form>`;
+    $('#view').onclick = (async (e) => { const id = e.target.dataset.ontvang; if (!id) return;
+      try { await api(`/inkooporders/${id}/ontvangen`, { method: 'POST', body: { locatie: $('#ontvLoc').value } }); meld('Op voorraad geboekt'); render(); } catch (x) { meld(x.message, 1); } });
+    $('#po').addEventListener('submit', async (e) => { e.preventDefault(); const d = formData(e.target);
+      try { await api('/inkooporders', { method: 'POST', body: { leverancier_id: d.leverancier_id, referentie: d.referentie, regels: [{ sku: d.sku, aantal: d.aantal, inkoopprijs: d.inkoopprijs }] } }); meld('Inkooporder aangemaakt'); render(); } catch (x) { meld(x.message, 1); } });
+    $('#lev').addEventListener('submit', async (e) => { e.preventDefault();
+      try { await api('/leveranciers', { method: 'POST', body: formData(e.target) }); meld('Leverancier toegevoegd'); render(); } catch (x) { meld(x.message, 1); } });
+  },
+
+  async mutaties() {
+    const m = await api('/mutaties?limit=300');
+    $('#view').innerHTML = `<h2>Mutaties</h2><p class="sub">Elke voorraadwijziging, van elk bedrijf en elke app. Wordt nooit aangepast, alleen aangevuld.</p>
+      <div class="scroll"><table><thead><tr><th>Tijd</th><th>Wijn</th><th>Locatie</th><th class="r">Aantal</th><th>Soort</th><th>Bedrijf</th><th>Bron</th><th>Referentie</th></tr></thead>
+      <tbody>${m.map((r) => `<tr><td style="white-space:nowrap">${esc(r.tijd)}</td><td>${esc(r.naam)}</td><td>${esc(r.locatie)}</td>
+        <td class="r ${r.aantal < 0 ? 'neg' : 'ok'}">${r.aantal > 0 ? '+' : ''}${r.aantal}</td><td>${esc(r.type)}</td><td>${esc(r.bedrijf)}</td><td>${esc(r.bron)}</td><td>${esc(r.referentie)}</td></tr>`).join('') || '<tr><td colspan="8">Nog geen mutaties.</td></tr>'}</tbody></table></div>`;
+  },
+
+  async facturen() {
+    const [f, w, bedr] = await Promise.all([api('/facturen'), api('/wijnen'), api('/bedrijven')]);
+    const open = f.filter((x) => x.status === 'open');
+    $('#view').innerHTML = `<h2>Facturen</h2><p class="sub">Klantfacturen per bedrijf met doorlopende nummering, en doorbelastingen vanuit de centrale inkoop.</p>
+      <div class="kpi"><div><b>${open.length}</b><span>openstaand</span></div><div><b>${eur(open.reduce((s, x) => s + x.totaal_incl, 0))}</b><span>openstaand bedrag</span></div></div>
+      <div class="scroll"><table><thead><tr><th>Nummer</th><th>Van</th><th>Aan</th><th>Datum</th><th>Soort</th><th class="r">Incl. btw</th><th>Status</th><th></th></tr></thead>
+      <tbody>${f.map((x) => `<tr><td><a href="/facturen/${encodeURIComponent(x.nummer)}.html?key=${encodeURIComponent(KEY)}" target="_blank" rel="noopener">${esc(x.nummer)}</a></td>
+        <td>${esc(x.bedrijf)}</td><td>${esc(x.klant_naam)}</td><td>${esc(x.datum)}</td><td>${esc(x.soort)}</td><td class="r">${eur(x.totaal_incl)}</td>
+        <td><span class="tag ${x.status === 'betaald' ? 'ok' : 'laag'}">${esc(x.status)}</span></td>
+        <td>${x.status === 'open' ? `<button class="s" data-betaald="${esc(x.nummer)}">Betaald</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="8">Nog geen facturen.</td></tr>'}</tbody></table></div>
+      <form id="fact"><h3>Klantfactuur ${IK.admin ? '' : 'namens ' + esc(IK.naam)}</h3>
+        ${IK.admin ? `<label>Namens<select name="bedrijf">${bedr.filter((b) => !b.is_inkoopentiteit).map((b) => `<option value="${esc(b.code)}">${esc(b.naam)}</option>`).join('')}</select></label>` : ''}
+        <label>Klant<input name="klant_naam" required></label><label>Adres<input name="klant_adres"></label><label>Btw-nr klant<input name="klant_btw"></label>
+        <label>Wijn<select name="sku">${w.map((r) => `<option value="${esc(r.sku)}">${esc(r.naam)} ${esc(r.jaargang || '')}</option>`).join('')}</select></label>
+        <label>Aantal<input name="aantal" type="number" min="1" required></label><label>Prijs (leeg = prijslijst)<input name="prijs" type="number" step="0.01"></label>
+        <label>Voorraad afboeken<select name="afboeken"><option value="1">Ja</option><option value="">Nee, al geboekt</option></select></label><button class="b">Factuur maken</button></form>
+      ${IK.admin ? `<form id="ic"><h3>Doorbelasting vanuit centrale inkoop</h3>
+        <label>Bedrijf<select name="bedrijf_code">${bedr.filter((b) => !b.is_inkoopentiteit).map((b) => `<option value="${esc(b.code)}">${esc(b.naam)}</option>`).join('')}</select></label>
+        <label>Van<input name="van" type="date" required></label><label>Tot en met<input name="tot" type="date" required></label><button class="b">Doorbelasten</button></form>` : ''}`;
+    $('#view').onclick = (async (e) => { const n = e.target.dataset.betaald; if (!n) return;
+      try { await api(`/facturen/${encodeURIComponent(n)}/status`, { method: 'PATCH', body: { status: 'betaald' } }); render(); } catch (x) { meld(x.message, 1); } });
+    $('#fact').addEventListener('submit', async (e) => { e.preventDefault(); const d = formData(e.target);
+      const body = { klant_naam: d.klant_naam, klant_adres: d.klant_adres, klant_btw: d.klant_btw, voorraad_afboeken: !!d.afboeken, regels: [{ sku: d.sku, aantal: d.aantal, prijs: d.prijs }] };
+      try { const r = await fetch('/api/facturen', { method: 'POST', headers: { Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json', ...(d.bedrijf ? { 'X-Bedrijf': d.bedrijf } : {}) }, body: JSON.stringify(body) });
+        const j = await r.json(); if (!r.ok) throw new Error(j.fout); meld('Factuur ' + j.nummer + ' gemaakt'); render(); } catch (x) { meld(x.message, 1); } });
+    $('#ic')?.addEventListener('submit', async (e) => { e.preventDefault();
+      try { const r = await api('/intercompany', { method: 'POST', body: formData(e.target) }); meld('Doorbelasting ' + r.nummer + ' gemaakt'); render(); } catch (x) { meld(x.message, 1); } });
+  },
+};
+
+$('#tabs').addEventListener('click', (e) => { const t = e.target.dataset.tab; if (t) { tab = t; location.hash = t; render(); } });
+$('#loginForm').addEventListener('submit', (e) => { e.preventDefault(); KEY = $('#key').value.trim(); start(); });
+if (KEY) start();
+}
+</script>
+</body>
+</html>
