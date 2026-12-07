@@ -1,27 +1,17 @@
 // Voorbeelddata om het systeem te proberen. Pas bedrijfsgegevens aan voordat je echt gaat factureren.
 // Gebruik: node src/seed.js   (alleen op een lege database)
-const crypto = require('crypto');
 const db = require('./db');
 const s = require('./services');
 
-if (db.prepare('SELECT COUNT(*) AS n FROM bedrijven').get().n) {
-  console.log('Database bevat al gegevens; seed overgeslagen.');
+const { basisInrichting } = require('./basis');
+
+if (db.prepare('SELECT COUNT(*) AS n FROM wijnen').get().n) {
+  console.log('Er staan al wijnen in de database; voorbeelddata overgeslagen.');
   process.exit(0);
 }
-const sleutel = () => 'wv_' + crypto.randomBytes(24).toString('hex');
-
-// Vinonair koopt de wijn in en belast door aan de andere bedrijven
-const bedrijven = [
-  { code: 'VINONAIR', naam: 'Vinonair', prefix: 'VIN', inkoop: 1, pakket: 'snelstart', config: {} },
-  { code: 'BEVCO', naam: 'The Beverage Company', prefix: 'BEV', inkoop: 0, pakket: 'twinfield',
-    config: { office: 'OFFICE-INVULLEN', crediteur_codes: { VINONAIR: '2000' } } },
-];
-for (const b of bedrijven) {
-  db.prepare(`INSERT INTO bedrijven (code, naam, factuur_prefix, api_key, is_inkoopentiteit, boekhouding, boekhoud_config, adres, kvk, btw_nummer, iban)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(b.code, b.naam, b.prefix, sleutel(), b.inkoop, b.pakket, JSON.stringify(b.config),
-      'Adres invullen\n0000 AA Plaats', 'invullen', 'NL000000000B01', 'NL00 BANK 0000 0000 00');
-}
-db.prepare("INSERT INTO locaties (code, naam) VALUES ('MAGAZIJN','Hoofdmagazijn'), ('BEVCO-BAR','Voorraad bar Bevco')").run();
+basisInrichting();
+db.prepare("UPDATE bedrijven SET boekhoud_config = ? WHERE code = 'BEVCO'").run(JSON.stringify({ office: 'OFFICE-INVULLEN', crediteur_codes: { VINONAIR: '2000' } }));
+if (!db.prepare("SELECT 1 FROM locaties WHERE code = 'BEVCO-BAR'").get()) db.prepare("INSERT INTO locaties (code, naam) VALUES ('BEVCO-BAR','Voorraad bar Bevco')").run();
 const lev = db.prepare("INSERT INTO leveranciers (naam, land) VALUES ('Domaine Voorbeeld', 'Frankrijk')").run().lastInsertRowid;
 const lev2 = db.prepare("INSERT INTO leveranciers (naam, land) VALUES ('Bodega Ejemplo', 'Spanje')").run().lastInsertRowid;
 

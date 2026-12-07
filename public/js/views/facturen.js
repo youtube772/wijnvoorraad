@@ -176,7 +176,9 @@ export async function nieuw(el) {
 export async function detail(el, nummer) {
   const [f, bk] = await Promise.all([api(`/facturen/${encodeURIComponent(nummer)}`), api(`/facturen/${encodeURIComponent(nummer)}/boekhouding`)]);
   const eigen = sessie.ik.admin || f.bedrijf_id === sessie.ik.id;
-  const pdf = `/facturen/${encodeURIComponent(f.nummer)}.html?key=${encodeURIComponent(sessie.key)}`;
+  // Factuur ophalen met de sleutel in de header (niet in de URL) en tonen als blob
+  const r = await fetch(`/api/facturen/${encodeURIComponent(f.nummer)}/html`, { headers: { Authorization: 'Bearer ' + sessie.key } });
+  const pdf = URL.createObjectURL(new Blob([await r.text()], { type: 'text/html' }));
   zet(el, html`
     <div class="kruimel"><a href="#facturen">Facturen</a> › ${f.nummer}</div>
     <div class="kop"><div><h1>${f.soort === 'intercompany' ? 'Doorbelasting' : 'Factuur'} ${f.nummer}</h1>

@@ -9,6 +9,13 @@ const factuurHtml = require('./factuur-html');
 const boekhouding = require('./boekhouding');
 
 const app = express();
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+  res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'SAMEORIGIN' });
+  next();
+});
+app.get('/health', (req, res) => { db.prepare('SELECT 1').get(); res.json({ ok: true }); });
 // Shopify-webhook heeft de ruwe body nodig voor de HMAC-controle
 app.post('/webhooks/shopify', express.raw({ type: '*/*' }), (req, res) => {
   if (!shopify.hmacGeldig(req.body, req.get('X-Shopify-Hmac-Sha256'))) return res.status(401).json({ fout: 'Ongeldige handtekening' });
@@ -130,6 +137,14 @@ api.get('/facturen/:nummer', h((req) => {
   if (!magFactuurZien(req, f)) throw new s.Fout(404, 'Factuur niet gevonden');
   return f;
 }));
+// Printbare factuur; de webapp opent hem als PDF-weergave. Via de API zodat de sleutel niet in een URL staat.
+api.get('/facturen/:nummer/html', (req, res) => {
+  try {
+    const f = s.factuur(req.params.nummer);
+    if (!magFactuurZien(req, f)) throw new s.Fout(404, 'Factuur niet gevonden');
+    res.type('html').send(factuurHtml(f));
+  } catch (e) { fout(res, e); }
+});
 api.post('/facturen', h((req, res) => { res.status(201); return s.factuurMaken(req.bedrijf, { ...req.body, soort: 'klant' }); }));
 api.patch('/facturen/:nummer/status', h((req) => {
   const f = s.factuur(req.params.nummer);
@@ -185,21 +200,20 @@ api.post('/facturen/:nummer/boekhouding/handmatig', h((req) => {
   return { ok: true, richting };
 }));
 
+// Back-up: een consistente kopie van de hele database om te downloaden
+api.get('/backup', admin, async (req, res) => {
+  const os = require('os'), fs = require('fs');
+  const pad = path.join(os.tmpdir(), `wijn-backup-${Date.now()}.db`);
+  try {
+    await db.backup(pad);
+    res.download(pad, `wijnvoorraad-${s.vandaag()}.db`, () => fs.rm(pad, { force: true }, () => {}));
+  } catch (e) { fs.rm(pad, { force: true }, () => {}); fout(res, e); }
+});
+
 // Shopify-sync (beschikbare voorraad naar de webshop)
 api.post('/shopify/sync', admin, async (req, res) => { try { res.json(await shopify.syncNaarShopify()); } catch (e) { fout(res, e); } });
 
 app.use('/api', api);
-
-// Factuur als printbare HTML-pagina (Ctrl+P -> PDF). Sleutel als ?key= zodat hij in een browser opent.
-app.get('/facturen/:nummer.html', (req, res) => {
-  const b = bedrijfVoorSleutel(req.query.key);
-  if (!b) return res.status(401).send('Geen toegang');
-  try {
-    const f = s.factuur(req.params.nummer);
-    if (!b.admin && f.bedrijf_id !== b.id && f.ontvanger_bedrijf_id !== b.id) return res.status(404).send('Niet gevonden');
-    res.type('html').send(factuurHtml(f));
-  } catch (e) { res.status(e.status || 500).send(e.message); }
-});
 
 // MCP voor Claude / de Bevco-app. De sleutel staat in het pad, omdat claude.ai-connectors zonder OAuth geen headers meesturen.
 app.post('/mcp/:sleutel', async (req, res) => {
@@ -215,7 +229,20 @@ app.get('/mcp/:sleutel', (req, res) => res.status(405).set('Allow', 'POST').end(
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
 if (require.main === module) {
+  const { ADMIN_KEY, NODE_ENV, SHOPIFY_SYNC_MINUTEN } = process.env;
+  if (!ADMIN_KEY || ADMIN_KEY.length < 24) {
+    const melding = 'ADMIN_KEY ontbreekt of is korter dan 24 tekens; zonder een sterke beheersleutel kan niemand veilig inloggen.';
+    if (NODE_ENV === 'production') { console.error(melding); process.exit(1); }
+    console.warn('Let op: ' + melding);
+  }
+  if (require('./basis').basisInrichting()) console.log('Lege database: Vinonair, The Beverage Company en het hoofdmagazijn aangemaakt.');
+  // Beschikbare voorraad periodiek naar Shopify sturen
+  if (Number(SHOPIFY_SYNC_MINUTEN) > 0) {
+    setInterval(() => shopify.syncNaarShopify()
+      .then((r) => console.log(`Shopify-sync: ${r.filter((x) => x.ok).length}/${r.length} bijgewerkt`))
+      .catch((e) => console.error('Shopify-sync mislukt:', e.message)), Number(SHOPIFY_SYNC_MINUTEN) * 60_000);
+  }
   const port = process.env.PORT || 3000;
-  app.listen(port, () => console.log(`Wijnvoorraad draait op http://localhost:${port}`));
+  app.listen(port, () => console.log(`Wijnvoorraad draait op poort ${port}`));
 }
 module.exports = app;

@@ -17,7 +17,7 @@ export default async function instellingen(el) {
 
   zet(el, html`
     <div class="kop"><div><h1>Instellingen</h1><p class="sub">Bedrijfsgegevens staan op elke factuur. Controleer ze voordat je echt gaat factureren.</p></div>
-      <div class="acties"><button class="knop" id="nieuwBedrijf">+ Bedrijf</button></div></div>
+      <div class="acties"><button class="knop" id="backup">Back-up downloaden</button><button class="knop" id="nieuwBedrijf">+ Bedrijf</button></div></div>
 
     ${bedrijven.map((b) => {
       const bk = boekhoud[b.code];
@@ -116,6 +116,15 @@ export default async function instellingen(el) {
       const r = await modal({ titel: 'Nieuwe locatie', inhoud: html`<div class="velden"><label>Code<input name="code" required placeholder="bv. BEVCO-KELDER"></label><label>Naam<input name="naam" required></label></div>`,
         opslaan: (f) => api('/locaties', { method: 'POST', body: leesForm(f) }) });
       if (r) { meld('Locatie toegevoegd'); herlaad(); }
+      return;
+    }
+    if (t.id === 'backup') {
+      bezig(t, async () => {
+        const r = await fetch('/api/backup', { headers: { Authorization: 'Bearer ' + sessie.key } });
+        if (!r.ok) throw new Error('Back-up mislukt');
+        const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(await r.blob()), download: `wijnvoorraad-${new Date().toISOString().slice(0, 10)}.db` });
+        document.body.append(a); a.click(); a.remove(); meld('Back-up gedownload');
+      });
       return;
     }
     if (t.id === 'nieuwBedrijf') {

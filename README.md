@@ -17,7 +17,7 @@ Bevco-app (Claude) ── MCP   /mcp ──────────────�
   - *beschikbaar*: fysiek min gereserveerd. Dit getal gebruiken de webshops.
 - **Geen dubbele boekingen**: een boeking met een `referentie` (bijv. een ordernummer) wordt maar één keer verwerkt, ook als een webhook of app hem opnieuw stuurt.
 - **Inkoop**: je maakt een inkooporder en boekt daarna de ontvangst. Dan komen de flessen op voorraad tegen de inkoopprijs. De kostprijs is het gewogen gemiddelde van alle inkopen.
-- **Facturen**: elk bedrijf heeft eigen doorlopende nummers per jaar (`VIN-2026-0001`, `BEV-2026-0001`). Een factuur kan de voorraad direct afboeken. Een printbare versie staat op `/facturen/<nummer>.html`; via Afdrukken → PDF bewaar je hem als PDF.
+- **Facturen**: elk bedrijf heeft eigen doorlopende nummers per jaar (`VIN-2026-0001`, `BEV-2026-0001`). Een factuur kan de voorraad direct afboeken. In de webapp open je een factuur als printbare pagina; via Afdrukken → PDF bewaar je hem als PDF. Via de API: `GET /api/facturen/:nummer/html`.
 - **Doorbelasting tussen bedrijven**: **Vinonair** koopt in. Met één klik maakt Vinonair een factuur aan een ander bedrijf voor alle flessen die dat bedrijf in een periode heeft gebruikt. Daarvoor geldt het interne tarief, en anders de kostprijs. Al doorbelaste flessen komen er niet nog eens op.
 
 ## Starten
@@ -36,15 +36,17 @@ ADMIN_KEY=kies-een-lang-geheim npm start
 
 Open daarna http://localhost:3000. Zie [De webapp](#de-webapp).
 
-`npm run seed` laadt **voorbeelddata**: Vinonair (inkoper, SnelStart) en The Beverage Company (Twinfield), vier wijnen en twee inkooporders. Het script toont ook de API-sleutels. Vervang de bedrijfsgegevens (adres, KvK, btw-nummer, IBAN) voordat je echte facturen maakt.
+`npm run seed` laadt **voorbeelddata** (alleen om te proberen, nooit op de echte server): Vinonair (inkoper, SnelStart) en The Beverage Company (Twinfield), vier wijnen en twee inkooporders. Het script toont ook de API-sleutels. Vervang de bedrijfsgegevens (adres, KvK, btw-nummer, IBAN) voordat je echte facturen maakt.
 
 | Variabele | Doel |
 |---|---|
-| `ADMIN_KEY` | beheerrechten (wijnkaart, inkoop, prijzen, doorbelasting) |
+| `ADMIN_KEY` | beheerrechten (wijnkaart, inkoop, prijzen, doorbelasting); minstens 24 tekens |
+| `NODE_ENV` | `production` online: de server start dan niet zonder geldige `ADMIN_KEY` |
 | `PORT` | poort, standaard 3000 |
 | `DB_PATH` | pad naar de database, standaard `./wijn.db` |
 | `SHOPIFY_WEBHOOK_SECRET` | controleert dat webhooks echt van Shopify komen |
 | `SHOPIFY_STORE`, `SHOPIFY_TOKEN`, `SHOPIFY_LOCATION_ID` | voor het terugzetten van de voorraad naar Shopify |
+| `SHOPIFY_SYNC_MINUTEN` | stuur de beschikbare voorraad elke zoveel minuten naar Shopify |
 | `SHOPIFY_BEDRIJF` | welk bedrijf de Shopify-winkel is (standaard `VINONAIR`) |
 | `SNELSTART_SUBSCRIPTION_KEY`, `SNELSTART_CLIENT_KEY` | SnelStart-koppeling (Vinonair) |
 | `TWINFIELD_CLIENT_ID`, `TWINFIELD_CLIENT_SECRET`, `TWINFIELD_REFRESH_TOKEN` | Twinfield-koppeling (The Beverage Company) |
@@ -131,7 +133,12 @@ Wat je per pakket moet regelen:
 - **Twinfield**: een OAuth-app bij Wolters Kluwer (client-id en secret). Daarna één keer inloggen om een refresh token te krijgen.
 
 ## Online zetten
-Het systeem is één Node-proces met een SQLite-bestand. Dat past op een kleine VPS of op Railway, Render of Fly.io (met een persistent volume voor `wijn.db`). Zet er altijd HTTPS voor. Maak dagelijks een back-up van `wijn.db`; zo'n kopie maak je met `sqlite3 wijn.db ".backup backup.db"`. Bij meer gebruik kun je overstappen op Postgres (bijvoorbeeld Supabase). Alleen `src/db.js` en de queries hoeven dan om.
+Zie **[DEPLOY.md](DEPLOY.md)** voor het stappenplan voor Railway. Kort samengevat:
+- Koppel de repository aan Railway en voeg een volume toe op `/data`.
+- Zet de variabelen `ADMIN_KEY`, `DB_PATH=/data/wijn.db` en `NODE_ENV=production`.
+- Maak een internetadres aan.
+
+Bij een lege database maakt de server zelf Vinonair, The Beverage Company en het hoofdmagazijn aan. Er komen dan geen voorbeeldwijnen in. Maak een back-up via Instellingen → Back-up downloaden, of via `GET /api/backup`.
 
 ## Nog te beslissen / bewust nog niet gebouwd
 - **Shopify-omzet in SnelStart.** Webshoporders boeken de voorraad af, maar de omzet zelf loopt nog via Shopify en de betaalprovider.
