@@ -212,6 +212,18 @@ function reserveer(bedrijf, { regels, referentie, locatie, bron = 'api' }) {
     type: 'reservering', referentie, bron, sleutel: referentie ? `res:${bedrijf.code}:${referentie}:${r.sku}:${i}` : null })))();
 }
 
+// Een reservering in één keer op de nieuwe aantallen zetten (bv. een event waarvan de planning wijzigt).
+// De oude reservering onder deze referentie wordt vrijgegeven en de nieuwe geboekt, in één transactie.
+function reserveringZetten(bedrijf, { referentie, regels, locatie, bron = 'api' }) {
+  if (!referentie) throw new Fout(400, 'referentie is verplicht');
+  if (!Array.isArray(regels)) throw new Fout(400, 'regels is verplicht');
+  return db.transaction(() => {
+    vrijgeven(bedrijf, { referentie });
+    return regels.filter((r) => Number(r.aantal) > 0).flatMap((r) => afboekenVerdeeld(bedrijf, { sku: r.sku, aantal: Math.abs(Number(r.aantal)), locatie,
+      type: 'reservering', referentie, bron }));
+  })();
+}
+
 // Reservering annuleren zonder verkoop (optioneel alleen voor één wijn)
 function vrijgeven(bedrijf, { referentie, sku }) {
   const open = db.prepare(`SELECT w.sku, l.code AS locatie, m.eigenaar_id, SUM(m.aantal) AS netto FROM mutaties m
@@ -376,7 +388,7 @@ function intercompanyAfrekenen({ bedrijf_code, van, tot }) {
 }
 
 module.exports = {
-  Fout, rond, wijnOpSku, wijnOpslaan, skuVoorstel, prijsZetten, voorraad, boek, verkoop, reserveer, vrijgeven,
+  Fout, rond, wijnOpSku, wijnOpslaan, skuVoorstel, prijsZetten, voorraad, boek, verkoop, reserveer, reserveringZetten, vrijgeven,
   afboekenVerdeeld, overdracht, terugdraaien, inkoper, eigenaarVan, bedrijfOpCode, saldo, locatieOpCode,
   inkooporderAanmaken, inkooporder, inkoopOntvangen, factuurMaken, factuur, intercompanyAfrekenen, gemiddeldeKostprijs, vandaag,
 };

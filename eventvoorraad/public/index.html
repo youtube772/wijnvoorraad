@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Eventvoorraad</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+<div id="login" class="login" hidden>
+  <div class="login-kaart">
+    <div class="logo">E</div>
+    <h1>Eventvoorraad</h1>
+    <p class="sub">Drank, glaswerk en materiaal op al je locaties. Reserveren voor events en na afloop terugtellen, ook voor de wijnen.</p>
+    <form id="loginForm">
+      <label>Toegangssleutel<input id="key" type="password" autocomplete="current-password" required></label>
+      <p id="loginFout" class="fout" hidden></p>
+      <button class="knop primair breed">Inloggen</button>
+    </form>
+  </div>
+</div>
+<div id="app" class="app" hidden>
+  <aside class="zij">
+    <a href="#dashboard" class="merk"><span class="logo">E</span><span>Eventvoorraad</span></a>
+    <nav id="nav"></nav>
+    <div class="wie"><span id="wie"></span><button class="link" id="uitloggen">Uitloggen</button></div>
+  </aside>
+  <main id="view" tabindex="-1"></main>
+</div>
+<dialog id="modal"><form method="dialog" id="modalForm"></form></dialog>
+<div id="toasts" aria-live="polite"></div>
+<script type="module" src="/js/app.js"></script>
+</body>
+</html>

@@ -69,11 +69,13 @@ module.exports = function appRoutes(api, { admin, h, veilig }) {
 
   // ---------- Voorraadtelling: geteld aantal invoeren, het verschil wordt als correctie geboekt ----------
   api.post('/tellingen', admin, h((req) => {
-    const { locatie, regels, opmerking, eigenaar } = req.body;
+    // alle_eigenaren: het getelde aantal is alles wat er staat, van elk bedrijf samen (bv. vanuit de eventvoorraad-app).
+    // Het verschil wordt dan geboekt op de voorraad van de gekozen eigenaar, standaard de inkoper.
+    const { locatie, regels, opmerking, eigenaar, alle_eigenaren = false } = req.body;
     if (!locatie || !Array.isArray(regels)) throw new s.Fout(400, 'locatie en regels zijn verplicht');
     const e = s.eigenaarVan(eigenaar);
-    const huidig = new Map(s.voorraad({ locatie, eigenaar: e }).map((r) => [r.sku, r.fysiek]));
-    const referentie = `TELLING-${locatie}-${e.code}-${new Date().toISOString().slice(0, 16)}`;
+    const huidig = new Map(s.voorraad({ locatie, ...(alle_eigenaren ? {} : { eigenaar: e }) }).map((r) => [r.sku, r.fysiek]));
+    const referentie = `TELLING-${locatie}-${alle_eigenaren ? 'ALLE' : e.code}-${new Date().toISOString().slice(0, 16)}`;
     return db.transaction(() => regels.filter((r) => r.geteld !== '' && r.geteld != null).map((r) => {
       const geteld = Number(r.geteld);
       if (!Number.isInteger(geteld) || geteld < 0) throw new s.Fout(400, `Ongeldige telling voor ${r.sku}`);
