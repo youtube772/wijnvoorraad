@@ -1,0 +1,135 @@
+// Extra API-routes voor de webapp: dashboard, wijndetail, voorraadtelling, klanten, bedrijven en locaties.
+const crypto = require('crypto');
+const db = require('./db');
+const s = require('./services');
+const boekhouding = require('./boekhouding');
+
+module.exports = function appRoutes(api, { admin, h, veilig }) {
+  // ---------- Dashboard ----------
+  api.get('/dashboard', h((req) => {
+    const b = req.bedrijf;
+    const voorraad = s.voorraad();
+    const maandStart = s.vandaag().slice(0, 8) + '01';
+    const eigen = b.admin ? '' : 'AND f.bedrijf_id = @bid';
+    const facturen = db.prepare(`SELECT
+        SUM(CASE WHEN f.status = 'open' THEN f.totaal_incl ELSE 0 END) AS open_bedrag,
+        SUM(CASE WHEN f.status = 'open' THEN 1 ELSE 0 END) AS open_aantal,
+        SUM(CASE WHEN f.status = 'open' AND f.vervaldatum < @vandaag THEN 1 ELSE 0 END) AS te_laat,
+        SUM(CASE WHEN f.datum >= @maand AND f.soort = 'klant' THEN f.totaal_excl ELSE 0 END) AS omzet_maand
+      FROM facturen f WHERE 1=1 ${eigen}`).get({ bid: b.id, vandaag: s.vandaag(), maand: maandStart });
+    const verbruik = db.prepare(`SELECT bb.naam AS bedrijf, -SUM(m.aantal) AS flessen FROM mutaties m JOIN bedrijven bb ON bb.id = m.bedrijf_id
+      WHERE m.type IN ('verkoop','proeverij','breuk') AND date(m.tijd) >= ? ${b.admin ? '' : 'AND m.bedrijf_id = ' + Number(b.id)}
+      GROUP BY m.bedrijf_id ORDER BY flessen DESC`).all(maandStart);
+    const nietGeboekt = b.admin
+      ? db.prepare('SELECT id FROM bedrijven WHERE boekhouding IS NOT NULL').all().reduce((n, x) => n + boekhouding.openstaand(x.id).length, 0)
+      : boekhouding.openstaand(b.id).length;
+    const onderweg = b.admin ? db.prepare(`SELECT COUNT(*) AS n FROM inkooporders WHERE status IN ('besteld','deels_ontvangen')`).get().n : null;
+    const recent = db.prepare(`SELECT m.tijd, m.aantal, m.type, m.referentie, m.bron, w.naam, w.sku, bb.code AS bedrijf FROM mutaties m
+      JOIN wijnen w ON w.id = m.wijn_id LEFT JOIN bedrijven bb ON bb.id = m.bedrijf_id
+      ${b.admin ? '' : 'WHERE m.bedrijf_id = ' + Number(b.id)} ORDER BY m.id DESC LIMIT 12`).all();
+    return {
+      voorraad: {
+        flessen: voorraad.reduce((n, r) => n + r.fysiek, 0),
+        gereserveerd: voorraad.reduce((n, r) => n + r.gereserveerd, 0),
+        waarde: b.admin ? s.rond(voorraad.reduce((n, r) => n + Math.max(0, r.fysiek) * (r.kostprijs || 0), 0)) : null,
+        wijnen: voorraad.length,
+      },
+      bijbestellen: voorraad.filter((r) => r.onder_minimum && r.beschikbaar >= 0).map(({ sku, naam, jaargang, beschikbaar, minimum_voorraad }) => ({ sku, naam, jaargang, beschikbaar, minimum_voorraad })),
+      oversell: voorraad.filter((r) => r.beschikbaar < 0).map(({ sku, naam, jaargang, beschikbaar }) => ({ sku, naam, jaargang, beschikbaar })),
+      facturen: { open_bedrag: s.rond(facturen.open_bedrag || 0), open_aantal: facturen.open_aantal || 0, te_laat: facturen.te_laat || 0, omzet_maand: s.rond(facturen.omzet_maand || 0) },
+      verbruik_maand: verbruik,
+      niet_geboekt: nietGeboekt,
+      inkoop_onderweg: onderweg,
+      recent,
+    };
+  }));
+
+  // ---------- Wijn: alles over één wijn ----------
+  api.get('/wijnen/:sku/overzicht', h((req) => {
+    const w = s.wijnOpSku(req.params.sku);
+    const perLocatie = db.prepare(`SELECT l.code, l.naam,
+        COALESCE(SUM(CASE WHEN m.type NOT IN ('reservering','vrijgave') THEN m.aantal END),0) AS fysiek,
+        COALESCE(SUM(m.aantal),0) AS beschikbaar
+      FROM locaties l LEFT JOIN mutaties m ON m.locatie_id = l.id AND m.wijn_id = ? GROUP BY l.id ORDER BY l.id`).all(w.id);
+    const prijzen = db.prepare(`SELECT b.code AS bedrijf, b.naam, p.verkoopprijs, p.intern_tarief FROM bedrijven b
+      LEFT JOIN prijzen p ON p.bedrijf_id = b.id AND p.wijn_id = ? ORDER BY b.id`).all(w.id);
+    const mutaties = db.prepare(`SELECT m.*, l.code AS locatie, b.code AS bedrijf FROM mutaties m JOIN locaties l ON l.id = m.locatie_id
+      LEFT JOIN bedrijven b ON b.id = m.bedrijf_id WHERE m.wijn_id = ? ${req.bedrijf.admin ? '' : 'AND m.bedrijf_id = ' + Number(req.bedrijf.id)}
+      ORDER BY m.id DESC LIMIT 50`).all(w.id);
+    const inkopen = req.bedrijf.admin ? db.prepare(`SELECT io.id, io.besteldatum, io.status, lv.naam AS leverancier, ir.aantal, ir.ontvangen, ir.inkoopprijs
+      FROM inkoopregels ir JOIN inkooporders io ON io.id = ir.inkooporder_id JOIN leveranciers lv ON lv.id = io.leverancier_id
+      WHERE ir.wijn_id = ? ORDER BY io.id DESC LIMIT 20`).all(w.id) : [];
+    return { ...w, kostprijs: req.bedrijf.admin ? s.gemiddeldeKostprijs(w.id) : undefined, voorraad: s.voorraad({ sku: w.sku })[0],
+      per_locatie: perLocatie, prijzen: req.bedrijf.admin ? prijzen : prijzen.filter((p) => p.bedrijf === req.bedrijf.code), mutaties, inkopen };
+  }));
+
+  // ---------- Voorraadtelling: geteld aantal invoeren, het verschil wordt als correctie geboekt ----------
+  api.post('/tellingen', admin, h((req) => {
+    const { locatie, regels, opmerking } = req.body;
+    if (!locatie || !Array.isArray(regels)) throw new s.Fout(400, 'locatie en regels zijn verplicht');
+    const huidig = new Map(s.voorraad({ locatie }).map((r) => [r.sku, r.fysiek]));
+    const referentie = `TELLING-${locatie}-${new Date().toISOString().slice(0, 16)}`;
+    return db.transaction(() => regels.filter((r) => r.geteld !== '' && r.geteld != null).map((r) => {
+      const geteld = Number(r.geteld);
+      if (!Number.isInteger(geteld) || geteld < 0) throw new s.Fout(400, `Ongeldige telling voor ${r.sku}`);
+      const verschil = geteld - (huidig.get(r.sku) ?? 0);
+      if (!verschil) return { sku: r.sku, verschil: 0 };
+      s.boek({ sku: r.sku, locatie, aantal: verschil, type: 'correctie', bedrijf_id: req.bedrijf.id, referentie, bron: 'telling',
+        opmerking: opmerking || 'Voorraadtelling' });
+      return { sku: r.sku, verschil };
+    }))();
+  }));
+
+  // ---------- Klanten (afgeleid uit eerdere facturen, voor automatisch aanvullen) ----------
+  api.get('/klanten', h((req) => db.prepare(`SELECT klant_naam AS naam, klant_adres AS adres, klant_btw AS btw, klant_code AS code,
+      MAX(datum) AS laatste, COUNT(*) AS facturen FROM facturen WHERE bedrijf_id = ? AND soort = 'klant'
+      GROUP BY lower(klant_naam) ORDER BY laatste DESC`).all(req.bedrijf.id)));
+
+  // ---------- Bedrijven ----------
+  const bedrijf = (code) => {
+    const b = db.prepare('SELECT * FROM bedrijven WHERE code = ?').get(code);
+    if (!b) throw new s.Fout(404, 'Onbekend bedrijf');
+    return b;
+  };
+  api.patch('/bedrijven/:code', admin, h((req) => {
+    const b = bedrijf(req.params.code);
+    const velden = ['naam', 'adres', 'kvk', 'btw_nummer', 'iban', 'factuur_prefix'].filter((v) => req.body[v] !== undefined);
+    if (req.body.factuur_prefix && req.body.factuur_prefix !== b.factuur_prefix
+      && db.prepare('SELECT 1 FROM facturen WHERE bedrijf_id = ?').get(b.id)) {
+      throw new s.Fout(409, 'Het factuurvoorvoegsel kan niet meer wijzigen: dit bedrijf heeft al facturen');
+    }
+    if (velden.length) db.prepare(`UPDATE bedrijven SET ${velden.map((v) => `${v} = @${v}`).join(', ')} WHERE id = @id`)
+      .run({ ...Object.fromEntries(velden.map((v) => [v, req.body[v]])), id: b.id });
+    return veilig(bedrijf(req.params.code));
+  }));
+  api.post('/bedrijven', admin, h((req, res) => {
+    const { code, naam, factuur_prefix } = req.body;
+    if (!/^[A-Z0-9_-]{2,20}$/.test(code || '') || !naam || !factuur_prefix) throw new s.Fout(400, 'code (hoofdletters), naam en factuur_prefix zijn verplicht');
+    db.prepare('INSERT INTO bedrijven (code, naam, factuur_prefix, api_key) VALUES (?,?,?,?)')
+      .run(code, naam, factuur_prefix, 'wv_' + crypto.randomBytes(24).toString('hex'));
+    res.status(201);
+    return veilig(bedrijf(code));
+  }));
+  api.get('/bedrijven/:code/sleutel', admin, h((req) => ({ api_key: bedrijf(req.params.code).api_key })));
+  api.post('/bedrijven/:code/sleutel', admin, h((req) => {
+    const b = bedrijf(req.params.code);
+    const nieuw = 'wv_' + crypto.randomBytes(24).toString('hex');
+    db.prepare('UPDATE bedrijven SET api_key = ? WHERE id = ?').run(nieuw, b.id);
+    return { api_key: nieuw };
+  }));
+
+  // ---------- Locaties en leveranciers ----------
+  api.post('/locaties', admin, h((req, res) => {
+    const { code, naam } = req.body;
+    if (!code || !naam) throw new s.Fout(400, 'code en naam zijn verplicht');
+    const r = db.prepare('INSERT INTO locaties (code, naam) VALUES (?,?)').run(code.toUpperCase(), naam);
+    res.status(201);
+    return db.prepare('SELECT * FROM locaties WHERE id = ?').get(r.lastInsertRowid);
+  }));
+  api.patch('/leveranciers/:id', admin, h((req) => {
+    const velden = ['naam', 'land', 'contact', 'email'].filter((v) => req.body[v] !== undefined);
+    if (velden.length) db.prepare(`UPDATE leveranciers SET ${velden.map((v) => `${v} = @${v}`).join(', ')} WHERE id = @id`)
+      .run({ ...Object.fromEntries(velden.map((v) => [v, req.body[v]])), id: Number(req.params.id) });
+    return db.prepare('SELECT * FROM leveranciers WHERE id = ?').get(Number(req.params.id));
+  }));
+};

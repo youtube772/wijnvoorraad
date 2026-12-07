@@ -1,0 +1,144 @@
+/* Wijnvoorraad — rustig kelderregister: bordeaux als merkvlak, kalkwit papier, mosterd als focus. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#f7f3f1,#121012);--paper:light-dark(#fff,#1c181b);--ink:light-dark(#1b1418,#f1e9ec);--muted:light-dark(#6b5e64,#a5979d);
+  --line:light-dark(#e7dfe2,#322a2e);--soft:light-dark(#f3edf0,#241e22);
+  --wine:#6d1a36;--wine-2:light-dark(#8a2346,#c2577b);--gold:#d4a72c;
+  --ok:light-dark(#157a3c,#4ade80);--warn:light-dark(#a95c06,#f0a35b);--bad:light-dark(#b3261e,#f87171);
+  --r:12px;--shadow:0 1px 2px rgb(0 0 0/.04),0 4px 16px rgb(0 0 0/.04)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+h1,h2,h3{font-family:Fraunces,Georgia,serif;font-weight:600;margin:0;line-height:1.15}
+h1{font-size:30px}h2{font-size:20px}h3{font-size:16px;font-family:Inter,sans-serif}
+a{color:var(--wine-2)}
+.sub{color:var(--muted);margin:4px 0 0}
+.fout{color:var(--bad)}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+
+/* Layout */
+.app{display:grid;grid-template-columns:232px 1fr;min-height:100%}
+.zij{background:var(--wine);color:#f6e7ec;display:flex;flex-direction:column;padding:18px 12px;position:sticky;top:0;height:100vh}
+.merk{display:flex;align-items:center;gap:10px;color:#fff;text-decoration:none;font:600 19px Fraunces,serif;padding:4px 8px 18px}
+.logo{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;background:#fff;color:var(--wine);font:600 19px Fraunces,serif}
+nav{display:flex;flex-direction:column;gap:2px;flex:1}
+nav a{display:flex;align-items:center;gap:10px;color:#f1d9e1;text-decoration:none;padding:10px 12px;border-radius:9px;font-weight:500;min-height:42px}
+nav a:hover{background:rgb(255 255 255/.08)}
+nav a[aria-current=page]{background:#fff;color:var(--wine)}
+nav svg{width:18px;height:18px;flex:none}
+nav .teller{margin-left:auto;background:var(--gold);color:#2a1d00;border-radius:99px;font-size:12px;padding:0 7px;font-weight:600}
+.wie{border-top:1px solid rgb(255 255 255/.15);padding:12px 8px 0;font-size:13px;display:flex;flex-direction:column;gap:4px}
+.wie .link{color:#f1d9e1;text-align:left}
+main{padding:28px clamp(16px,3vw,40px) 60px;max-width:1280px;width:100%;outline:none}
+@media(max-width:860px){
+  .app{grid-template-columns:1fr}
+  .zij{position:sticky;top:0;height:auto;z-index:5;flex-direction:row;align-items:center;padding:8px;gap:8px;overflow-x:auto}
+  .merk span:last-child,.wie{display:none}.merk{padding:0 4px}
+  nav{flex-direction:row}nav a{white-space:nowrap;padding:8px 10px}nav a span.label{display:none}
+  nav a[aria-current=page] span.label{display:inline}
+}
+
+/* Kop van een pagina */
+.kop{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:22px}
+.kop .acties{display:flex;gap:8px;flex-wrap:wrap}
+.kruimel{font-size:13px;color:var(--muted);margin-bottom:6px}.kruimel a{color:inherit}
+
+/* Knoppen */
+button{font:inherit;cursor:pointer}
+.knop{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--line);background:var(--paper);color:var(--ink);
+  border-radius:10px;padding:9px 15px;font-weight:500;min-height:42px;text-decoration:none;white-space:nowrap}
+.knop:hover{background:var(--soft)}
+.knop.primair{background:var(--wine);border-color:var(--wine);color:#fff}.knop.primair:hover{background:var(--wine-2)}
+.knop.gevaar{color:var(--bad)}
+.knop.klein{min-height:34px;padding:5px 11px;font-size:14px}
+.knop.breed{width:100%}
+.knop:disabled{opacity:.55;cursor:wait}
+.link{background:none;border:0;padding:0;color:var(--wine-2);text-decoration:underline;min-height:0}
+.icoon{background:none;border:0;color:var(--muted);padding:6px;border-radius:8px;min-width:36px;min-height:36px}.icoon:hover{background:var(--soft);color:var(--bad)}
+
+/* Kaarten en tegels */
+.kaart{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow)}
+.kaart>.kk{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:16px 18px;border-bottom:1px solid var(--line)}
+.kaart>.inhoud,.kaart.inhoud{padding:16px 18px}
+.kaart.inhoud{padding:20px 22px}
+.raster{display:grid;gap:16px}
+.r2{grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))}
+.r3{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.tegels{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:18px}
+.tegel{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;text-decoration:none;color:inherit;box-shadow:var(--shadow)}
+a.tegel:hover{border-color:var(--wine-2)}
+.tegel b{display:block;font:600 clamp(22px,2.4vw,28px)/1.2 Fraunces,serif;font-variant-numeric:tabular-nums}
+.tegel span{color:var(--muted);font-size:13px}
+.tegel.let b{color:var(--warn)}.tegel.slecht b{color:var(--bad)}
+
+/* Tabellen */
+.tabel{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-weight:500;color:var(--muted);font-size:12.5px;padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap;background:var(--paper)}
+td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:middle}
+tbody tr:last-child td{border-bottom:0}
+tr.klik{cursor:pointer}tr.klik:hover td{background:var(--soft)}
+.r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.nw{white-space:nowrap}
+.klein-tekst{font-size:12.5px;color:var(--muted)}
+.leeg{padding:36px 18px;text-align:center;color:var(--muted)}
+tfoot td{font-weight:600;border-top:2px solid var(--line);border-bottom:0}
+
+/* Labels */
+.tag{display:inline-block;font-size:12px;font-weight:500;padding:2px 9px;border-radius:99px;background:var(--soft);color:var(--muted);white-space:nowrap}
+.tag.ok{background:color-mix(in srgb,var(--ok) 14%,transparent);color:var(--ok)}
+.tag.let{background:color-mix(in srgb,var(--warn) 15%,transparent);color:var(--warn)}
+.tag.slecht{background:color-mix(in srgb,var(--bad) 14%,transparent);color:var(--bad)}
+.kleur{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px;vertical-align:0;border:1px solid rgb(0 0 0/.12)}
+.k-rood{background:#7b1730}.k-wit{background:#f2e3a0}.k-rosé{background:#f0a7b4}.k-mousserend{background:#e8dc9a}.k-dessert{background:#c98a2c}.k-overig{background:#999}
+
+/* Formulieren */
+.velden{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px 14px}
+.velden .vol{grid-column:1/-1}
+.groep{margin-bottom:22px}.groep>h3{margin-bottom:10px}
+label{display:grid;gap:5px;font-size:13px;font-weight:500;color:var(--muted)}
+label small{font-weight:400}
+input,select,textarea{font:16px/1.3 Inter,sans-serif;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:var(--paper);color:var(--ink);min-height:42px;width:100%}
+textarea{min-height:80px;resize:vertical}
+input:focus,select:focus,textarea:focus{border-color:var(--wine-2);outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--wine-2) 22%,transparent)}
+input[type=number]{text-align:right}
+.check{display:flex;align-items:center;gap:8px;color:var(--ink);font-weight:400;font-size:15px}.check input{width:18px;height:18px;min-height:0}
+.zoekbalk{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}.zoekbalk input[type=search]{flex:1 1 240px}.zoekbalk select{flex:0 1 180px}
+.formvoet{display:flex;justify-content:flex-end;gap:10px;padding-top:16px;border-top:1px solid var(--line);margin-top:18px;flex-wrap:wrap}
+.regels td{padding:6px 6px}.regels input,.regels select{min-height:38px;padding:6px 9px}
+.totaal{display:grid;grid-template-columns:auto auto;justify-content:end;gap:4px 24px;margin-top:12px;font-variant-numeric:tabular-nums}
+.totaal .groot{font:600 20px Fraunces,serif}
+
+/* Lijst met wijnkaarten */
+.wijnlijst{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.wijnkaart{display:flex;flex-direction:column;gap:6px;background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;text-decoration:none;color:inherit;box-shadow:var(--shadow)}
+.wijnkaart:hover{border-color:var(--wine-2)}
+.wijnkaart .naam{font:600 16px Fraunces,serif}
+.wijnkaart .onder{display:flex;justify-content:space-between;align-items:center;margin-top:auto;padding-top:8px;border-top:1px dashed var(--line)}
+
+/* Modal */
+dialog{border:0;border-radius:16px;padding:0;width:min(640px,calc(100vw - 24px));max-height:calc(100vh - 40px);background:var(--paper);color:var(--ink);box-shadow:0 20px 60px rgb(0 0 0/.3)}
+dialog::backdrop{background:rgb(20 10 14/.45)}
+dialog .mk{display:flex;justify-content:space-between;align-items:center;padding:18px 20px;border-bottom:1px solid var(--line)}
+dialog .mi{padding:18px 20px}
+dialog .formvoet{margin:0;padding:14px 20px}
+
+/* Meldingen */
+#toasts{position:fixed;bottom:18px;right:18px;display:flex;flex-direction:column;gap:8px;z-index:50;max-width:min(440px,calc(100vw - 36px))}
+.toast{background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:10px;box-shadow:var(--shadow);animation:in .2s ease-out}
+.toast.fout{background:var(--bad);color:#fff}
+@keyframes in{from{transform:translateY(8px);opacity:0}}
+@media(prefers-reduced-motion:reduce){.toast{animation:none}}
+
+/* Login */
+.login{min-height:100%;display:grid;place-items:center;padding:20px;background:var(--wine)}
+.login-kaart{background:var(--paper);border-radius:18px;padding:32px;width:min(420px,100%);display:grid;gap:12px}
+.login-kaart .logo{background:var(--wine);color:#fff}
+.login form{display:grid;gap:14px;margin-top:8px}
+
+.stappen{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.balk{height:8px;border-radius:99px;background:var(--soft);overflow:hidden}.balk>i{display:block;height:100%;background:var(--wine-2)}
+.lijstje{list-style:none;margin:0;padding:0}.lijstje li{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}.lijstje li:last-child{border:0}
+pre.code{background:var(--soft);border-radius:9px;padding:12px;font-size:12.5px;overflow:auto;white-space:pre-wrap;word-break:break-all;margin:0}
+.sleutel{display:flex;gap:8px}.sleutel input{font-family:ui-monospace,monospace;font-size:13px}
+iframe.factuur{width:100%;height:900px;border:1px solid var(--line);border-radius:var(--r);background:#fff}

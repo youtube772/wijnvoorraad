@@ -38,12 +38,15 @@ function wijnOpslaan(data, id) {
   return db.prepare('SELECT * FROM wijnen WHERE id = ?').get(r.lastInsertRowid);
 }
 
-function prijsZetten(wijnId, bedrijfId, { verkoopprijs, intern_tarief }) {
-  db.prepare(`INSERT INTO prijzen (wijn_id, bedrijf_id, verkoopprijs, intern_tarief) VALUES (?,?,?,?)
+// Alleen meegegeven velden wijzigen; null wist een prijs
+function prijsZetten(wijnId, bedrijfId, prijs) {
+  const heeft = (k) => (Object.prototype.hasOwnProperty.call(prijs, k) ? 1 : 0);
+  db.prepare(`INSERT INTO prijzen (wijn_id, bedrijf_id, verkoopprijs, intern_tarief) VALUES (@w, @b, @vp, @it)
     ON CONFLICT(wijn_id, bedrijf_id) DO UPDATE SET
-      verkoopprijs = COALESCE(excluded.verkoopprijs, verkoopprijs),
-      intern_tarief = COALESCE(excluded.intern_tarief, intern_tarief)`)
-    .run(wijnId, bedrijfId, verkoopprijs ?? null, intern_tarief ?? null);
+      verkoopprijs = CASE WHEN @hvp THEN excluded.verkoopprijs ELSE verkoopprijs END,
+      intern_tarief = CASE WHEN @hit THEN excluded.intern_tarief ELSE intern_tarief END`)
+    .run({ w: wijnId, b: bedrijfId, vp: prijs.verkoopprijs ?? null, it: prijs.intern_tarief ?? null,
+      hvp: heeft('verkoopprijs'), hit: heeft('intern_tarief') });
 }
 
 function pick(o, keys) { const r = {}; for (const k of keys) r[k] = o[k]; return r; }
@@ -163,8 +166,9 @@ function inkoopOntvangen(id, { locatie, regels } = {}, bedrijf) {
   const order = inkooporder(id);
   return db.transaction(() => {
     for (const regel of order.regels) {
-      const opgegeven = regels?.find((r) => r.sku === regel.sku);
-      const aantal = opgegeven ? opgegeven.aantal : regel.aantal - regel.ontvangen;
+      // Zonder regels: alles wat nog openstaat. Met regels: alleen de opgegeven aantallen.
+      const aantal = Array.isArray(regels) ? Number(regels.find((r) => r.sku === regel.sku)?.aantal ?? 0) : regel.aantal - regel.ontvangen;
+      if (!Number.isInteger(aantal) || aantal < 0) throw new Fout(400, `Ongeldig aantal voor ${regel.sku}`);
       if (aantal <= 0) continue;
       boek({ sku: regel.sku, locatie, aantal, type: 'inkoop', bedrijf_id: bedrijf?.id, kostprijs: regel.inkoopprijs,
         referentie: `INK-${id}`, bron: 'admin' });

@@ -34,7 +34,7 @@ npm run seed
 ADMIN_KEY=kies-een-lang-geheim npm start
 ```
 
-Open daarna http://localhost:3000 en log in met de `ADMIN_KEY`. Je kunt ook inloggen met de API-sleutel van een bedrijf; dan zie je alleen wat bij dat bedrijf hoort.
+Open daarna http://localhost:3000. Zie [De webapp](#de-webapp).
 
 `npm run seed` laadt **voorbeelddata**: Vinonair (inkoper, SnelStart) en The Beverage Company (Twinfield), vier wijnen en twee inkooporders. Het script toont ook de API-sleutels. Vervang de bedrijfsgegevens (adres, KvK, btw-nummer, IBAN) voordat je echte facturen maakt.
 
@@ -48,6 +48,21 @@ Open daarna http://localhost:3000 en log in met de `ADMIN_KEY`. Je kunt ook inlo
 | `SHOPIFY_BEDRIJF` | welk bedrijf de Shopify-winkel is (standaard `VINONAIR`) |
 | `SNELSTART_SUBSCRIPTION_KEY`, `SNELSTART_CLIENT_KEY` | SnelStart-koppeling (Vinonair) |
 | `TWINFIELD_CLIENT_ID`, `TWINFIELD_CLIENT_SECRET`, `TWINFIELD_REFRESH_TOKEN` | Twinfield-koppeling (The Beverage Company) |
+
+## De webapp
+
+Ga naar het adres van de server (lokaal http://localhost:3000) en log in met de `ADMIN_KEY`. Dan zie je alles en kun je alles invoeren. Met de sleutel van een bedrijf zie je alleen de wijnkaart, de voorraad en de facturen van dat bedrijf.
+
+| Scherm | Wat je er doet |
+|---|---|
+| **Overzicht** | Kerncijfers, wat aandacht nodig heeft (bijbestellen, tekorten, facturen over de vervaldatum, facturen nog niet in de boekhouding), het verbruik per bedrijf en de laatste voorraadbewegingen |
+| **Wijnkaart** | Zoeken en filteren; per wijn alle gegevens, prijzen per bedrijf met marge, voorraad per locatie, inkoophistorie en alle bewegingen. Met **Nieuwe jaargang** kopieer je een wijn met jaargang +1 |
+| **Voorraad** | Overzicht per locatie met waarde. **Uitboeken** (verkoop, proeverij of breuk namens een bedrijf), **Overboeken** tussen locaties, **Correctie / breuk**, en **Voorraad tellen**: vul per wijn het getelde aantal in, de verschillen worden vanzelf geboekt |
+| **Inkoop** | Inkooporders met meerdere wijnen; de laatste inkoopprijs wordt voorgesteld. Een (deel)levering boek je in één keer op voorraad |
+| **Facturen** | Nieuwe factuur met live totalen: prijzen uit de prijslijst van het bedrijf, en gegevens van eerdere klanten worden automatisch ingevuld. Vrije regels kunnen ook (bv. bezorgkosten). Je kunt hier ook doorbelasten per maand, de factuur als PDF bekijken, de status bijhouden en naar SnelStart of Twinfield sturen (met voorbeeld). Plus een CSV voor de boekhouder |
+| **Instellingen** | Bedrijfsgegevens voor op de factuur, boekhoudinstellingen, API-sleutels en MCP-links per bedrijf, locaties en leveranciers |
+
+De app werkt ook op telefoon en tablet. Er is geen bouwstap: alles staat in `public/` (losse JavaScript-modules).
 
 ## Koppelen
 
@@ -122,4 +137,4 @@ Het systeem is één Node-proces met een SQLite-bestand. Dat past op een kleine 
 - **Shopify-omzet in SnelStart.** Webshoporders boeken de voorraad af, maar de omzet zelf loopt nog via Shopify en de betaalprovider.
 - **Creditnota's.** Een factuur kan op `gecrediteerd` worden gezet, maar er komt dan nog geen aparte creditfactuur.
 - **Accijns.** Die zit nu in de inkoopprijs als je hem meerekent. Er is geen aparte accijnsadministratie.
-- **Gebruikers.** Er zijn alleen API-sleutels per bedrijf, nog geen persoonlijke logins.
+- **Gebruikers.** Inloggen gaat nu met een sleutel per bedrijf of met de beheersleutel. Persoonlijke accounts per medewerker, met een wachtwoord en een log van wie wat deed, zijn nog niet gebouwd.

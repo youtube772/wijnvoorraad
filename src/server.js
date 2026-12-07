@@ -42,7 +42,10 @@ function auth(req, res, next) {
   next();
 }
 const admin = (req, res, next) => (req.bedrijf.admin ? next() : res.status(403).json({ fout: 'Alleen voor beheer' }));
-const fout = (res, e) => res.status(e.status || 500).json({ fout: e.message });
+const fout = (res, e) => {
+  if (e.code === 'SQLITE_CONSTRAINT_UNIQUE') return res.status(409).json({ fout: 'Bestaat al (dubbele code, SKU of nummer)' });
+  res.status(e.status || 500).json({ fout: e.message });
+};
 const h = (fn) => (req, res) => { try { const r = fn(req, res); if (r !== undefined) res.json(r); } catch (e) { fout(res, e); } };
 const veilig = ({ api_key, ...b }) => b;
 
@@ -136,6 +139,8 @@ api.patch('/facturen/:nummer/status', h((req) => {
   return s.factuur(f.id);
 }));
 api.post('/intercompany', admin, h((req, res) => { res.status(201); return s.intercompanyAfrekenen(req.body); }));
+
+require('./app-routes')(api, { admin, h, veilig });
 
 // Boekhouding (SnelStart voor Vinonair, Twinfield voor The Beverage Company)
 api.get('/bedrijven/:code/boekhouding', admin, h((req) => {

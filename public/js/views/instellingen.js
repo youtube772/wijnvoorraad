@@ -1,0 +1,129 @@
+// Instellingen: bedrijfsgegevens (voor facturen), boekhoudkoppeling, toegangssleutels, locaties en leveranciers.
+import { html, zet, $, $$, api, sessie, leesForm, bezig, meld, herlaad, modal } from '../lib.js';
+import { leverancierModal } from './inkoop.js';
+
+const LABELS = {
+  office: 'Administratiecode (office)', dagboek_verkoop: 'Dagboek verkoop', dagboek_inkoop: 'Dagboek inkoop',
+  debiteuren: 'Grootboek debiteuren', crediteuren: 'Grootboek crediteuren',
+  omzet_grootboek: 'Omzet-grootboek', inkoop_grootboek: 'Inkoop-grootboek', btw_verkoop: 'Btw-code verkoop', btw_inkoop: 'Btw-code inkoop',
+  crediteur_codes: 'Crediteurcodes van andere bedrijven', debiteur_codes: 'Debiteurcodes van vaste klanten', snelstart_btw: 'SnelStart btw-soorten',
+};
+const isTariefMap = (v) => v && typeof v === 'object' && Object.keys(v).every((k) => ['21', '9', '0'].includes(k)) && Object.keys(v).length;
+
+export default async function instellingen(el) {
+  const [bedrijven, locaties, leveranciers] = await Promise.all([api('/bedrijven'), api('/locaties'), api('/leveranciers')]);
+  const boekhoud = Object.fromEntries(await Promise.all(bedrijven.map(async (b) => [b.code, await api(`/bedrijven/${b.code}/boekhouding`)])));
+  const basis = location.origin;
+
+  zet(el, html`
+    <div class="kop"><div><h1>Instellingen</h1><p class="sub">Bedrijfsgegevens staan op elke factuur. Controleer ze voordat je echt gaat factureren.</p></div>
+      <div class="acties"><button class="knop" id="nieuwBedrijf">+ Bedrijf</button></div></div>
+
+    ${bedrijven.map((b) => {
+      const bk = boekhoud[b.code];
+      const cfg = bk.config || {};
+      return html`<section class="kaart" style="margin-bottom:16px">
+      <div class="kk"><div><h2>${b.naam}</h2><span class="klein-tekst">${b.code}${b.is_inkoopentiteit ? ' · koopt in en belast door' : ''}</span></div>
+        ${b.adres?.includes('invullen') || b.kvk === 'invullen' ? html`<span class="tag let">gegevens invullen</span>` : ''}</div>
+      <div class="inhoud raster r2">
+        <form data-gegevens="${b.code}">
+          <h3 style="margin-bottom:10px">Gegevens op de factuur</h3>
+          <div class="velden">
+            <label class="vol">Naam<input name="naam" value="${b.naam}" required></label>
+            <label class="vol">Adres<textarea name="adres" rows="2">${b.adres || ''}</textarea></label>
+            <label>KvK-nummer<input name="kvk" value="${b.kvk || ''}"></label>
+            <label>Btw-nummer<input name="btw_nummer" value="${b.btw_nummer || ''}"></label>
+            <label>IBAN<input name="iban" value="${b.iban || ''}"></label>
+            <label>Factuurvoorvoegsel<input name="factuur_prefix" value="${b.factuur_prefix}" required></label>
+          </div>
+          <div class="formvoet"><button class="knop primair">Gegevens opslaan</button></div>
+        </form>
+        <form data-boekhouding="${b.code}">
+          <h3 style="margin-bottom:10px">Boekhouding</h3>
+          <div class="velden">
+            <label class="vol">Pakket<select name="pakket"><option value="">Geen koppeling</option>
+              <option value="snelstart" ${bk.pakket === 'snelstart' ? 'selected' : ''}>SnelStart</option><option value="twinfield" ${bk.pakket === 'twinfield' ? 'selected' : ''}>Twinfield</option></select></label>
+            ${Object.entries(cfg).map(([k, v]) => isTariefMap(v)
+              ? html`<fieldset class="vol" style="border:0;padding:0;margin:0"><legend class="klein-tekst" style="margin-bottom:5px">${LABELS[k] || k}</legend>
+                  <div class="velden" style="grid-template-columns:repeat(3,minmax(0,1fr))">${Object.entries(v).map(([t, w]) => html`<label>${t}%<input name="${k}.${t}" value="${w}"></label>`)}</div></fieldset>`
+              : typeof v === 'object'
+                ? html`<label class="vol">${LABELS[k] || k} <small>(JSON, bv. {"VINONAIR": "2000"})</small><textarea name="${k}" data-json rows="2">${JSON.stringify(v)}</textarea></label>`
+                : html`<label>${LABELS[k] || k}<input name="${k}" value="${v}"></label>`)}
+          </div>
+          <p class="klein-tekst">Laat grootboeknummers en btw-codes controleren door de boekhouder. Sleutels voor SnelStart en Twinfield staan als omgevingsvariabelen op de server, niet hier.</p>
+          <div class="formvoet"><button class="knop primair">Boekhouding opslaan</button></div>
+        </form>
+      </div>
+      <div class="inhoud" style="border-top:1px solid var(--line)">
+        <h3 style="margin-bottom:6px">Koppelen met apps</h3>
+        <p class="klein-tekst" style="margin-top:0">Eigen software en webshops gebruiken de REST-API met deze sleutel. De Bevco-app en Claude gebruiken de MCP-link als connector in claude.ai.</p>
+        <div class="velden">
+          <label>API-sleutel<span class="sleutel"><input readonly value="••••••••••••••••" data-sleutel="${b.code}"><button type="button" class="knop" data-toon="${b.code}">Toon</button></span></label>
+          <label>MCP-link (claude.ai connector)<span class="sleutel"><input readonly value="${basis}/mcp/•••" data-mcp="${b.code}"><button type="button" class="knop" data-kopieer-mcp="${b.code}">Kopieer</button></span></label>
+        </div>
+        <div style="margin-top:10px"><button type="button" class="knop klein gevaar" data-vernieuw="${b.code}">Nieuwe sleutel maken</button></div>
+      </div></section>`;
+    })}
+
+    <div class="raster r2">
+      <section class="kaart"><div class="kk"><h2>Locaties</h2><button class="knop klein" id="nieuweLoc">+ Locatie</button></div>
+        <ul class="lijstje inhoud">${locaties.map((l) => html`<li><span>${l.naam}</span><span class="klein-tekst">${l.code}</span></li>`)}</ul></section>
+      <section class="kaart"><div class="kk"><h2>Leveranciers</h2><button class="knop klein" id="nieuweLev">+ Leverancier</button></div>
+        <ul class="lijstje inhoud">${leveranciers.length ? leveranciers.map((l) => html`<li><span>${l.naam} <span class="klein-tekst">${[l.land, l.contact, l.email].filter(Boolean).join(' · ')}</span></span>
+          <button class="knop klein" data-lev="${l.id}">Bewerken</button></li>`) : html`<li class="sub">Nog geen leveranciers.</li>`}</ul></section>
+    </div>`);
+
+  el.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const f = e.target;
+    if (f.dataset.gegevens) bezig(e.submitter, async () => {
+      const d = leesForm(f); for (const k of ['adres', 'kvk', 'btw_nummer', 'iban']) d[k] ??= '';
+      await api(`/bedrijven/${f.dataset.gegevens}`, { method: 'PATCH', body: d }); meld('Gegevens opgeslagen'); herlaad();
+    });
+    if (f.dataset.boekhouding) bezig(e.submitter, async () => {
+      const config = {};
+      for (const i of $$('input[name],textarea[name]', f)) {
+        if (i.dataset.json !== undefined) {
+          try { config[i.name] = i.value.trim() ? JSON.parse(i.value) : {}; } catch { throw new Error(`${LABELS[i.name] || i.name}: geen geldige JSON`); }
+        } else if (i.name.includes('.')) { const [k, t] = i.name.split('.'); (config[k] ??= {})[t] = i.value; } else config[i.name] = i.value;
+      }
+      await api(`/bedrijven/${f.dataset.boekhouding}/boekhouding`, { method: 'PUT', body: { pakket: f.pakket.value || null, config } });
+      meld('Boekhoudinstellingen opgeslagen'); herlaad();
+    });
+  });
+
+  el.addEventListener('click', async (e) => {
+    const t = e.target;
+    if (t.dataset.toon) {
+      const { api_key } = await api(`/bedrijven/${t.dataset.toon}/sleutel`);
+      $(`[data-sleutel="${t.dataset.toon}"]`, el).value = api_key; $(`[data-mcp="${t.dataset.toon}"]`, el).value = `${basis}/mcp/${api_key}`;
+      t.textContent = 'Kopieer'; t.dataset.kopieer = api_key; delete t.dataset.toon; return;
+    }
+    if (t.dataset.kopieer) { await navigator.clipboard.writeText(t.dataset.kopieer).then(() => meld('Gekopieerd'), () => meld('Kopiëren lukte niet; selecteer en kopieer handmatig', true)); return; }
+    if (t.dataset.kopieerMcp) {
+      const { api_key } = await api(`/bedrijven/${t.dataset.kopieerMcp}/sleutel`);
+      await navigator.clipboard.writeText(`${basis}/mcp/${api_key}`).then(() => meld('MCP-link gekopieerd'), () => meld('Kopiëren lukte niet', true)); return;
+    }
+    if (t.dataset.vernieuw) {
+      const ok = await modal({ titel: 'Nieuwe sleutel maken?', knop: 'Vernieuwen', opslaan: () => true,
+        inhoud: html`<p>De oude sleutel van ${t.dataset.vernieuw} werkt daarna niet meer. Apps, Shopify-koppelingen en de claude.ai-connector die hem gebruiken moet je bijwerken.</p>` });
+      if (ok) bezig(t, async () => { await api(`/bedrijven/${t.dataset.vernieuw}/sleutel`, { method: 'POST' }); meld('Nieuwe sleutel gemaakt'); herlaad(); });
+      return;
+    }
+    if (t.dataset.lev) { if (await leverancierModal(leveranciers.find((l) => l.id === Number(t.dataset.lev)))) herlaad(); return; }
+    if (t.id === 'nieuweLev') { if (await leverancierModal()) herlaad(); return; }
+    if (t.id === 'nieuweLoc') {
+      const r = await modal({ titel: 'Nieuwe locatie', inhoud: html`<div class="velden"><label>Code<input name="code" required placeholder="bv. BEVCO-KELDER"></label><label>Naam<input name="naam" required></label></div>`,
+        opslaan: (f) => api('/locaties', { method: 'POST', body: leesForm(f) }) });
+      if (r) { meld('Locatie toegevoegd'); herlaad(); }
+      return;
+    }
+    if (t.id === 'nieuwBedrijf') {
+      const r = await modal({ titel: 'Nieuw bedrijf', inhoud: html`<div class="velden"><label class="vol">Naam<input name="naam" required></label>
+          <label>Code <small>(hoofdletters)</small><input name="code" required pattern="[A-Z0-9_\\-]{2,20}" placeholder="bv. EVENTS"></label>
+          <label>Factuurvoorvoegsel<input name="factuur_prefix" required placeholder="bv. EVT"></label></div>`,
+        opslaan: (f) => api('/bedrijven', { method: 'POST', body: leesForm(f) }) });
+      if (r) { meld(`${r.naam} toegevoegd. Vul de gegevens en prijzen in.`); herlaad(); }
+    }
+  });
+}
