@@ -81,6 +81,8 @@ api.get('/wijnen/:sku', h((req) => {
   return { ...w, voorraad: s.voorraad({ sku: w.sku, ...(req.bedrijf.admin ? {} : { voor_bedrijf: req.bedrijf }) })[0],
     prijzen: req.bedrijf.admin ? prijzen : prijzen.filter((p) => p.bedrijf === req.bedrijf.code) };
 }));
+// Voorstel voor een SKU terwijl je een nieuwe wijn invult
+api.get('/sku-voorstel', admin, h((req) => ({ sku: s.skuVoorstel(req.query) })));
 api.post('/wijnen', admin, h((req, res) => { res.status(201); return s.wijnOpslaan(req.body); }));
 api.patch('/wijnen/:sku', admin, h((req) => s.wijnOpslaan(req.body, s.wijnOpSku(req.params.sku).id)));
 api.put('/wijnen/:sku/prijzen/:bedrijf', admin, h((req) => {

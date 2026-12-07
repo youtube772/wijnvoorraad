@@ -1,6 +1,7 @@
 // Bedrijfslogica: voorraad, inkoop, verkoop/reserveringen en facturatie.
 // Alle routes (REST, Shopify-webhook, MCP) gebruiken deze functies, zodat de regels overal gelijk zijn.
 const db = require('./db');
+const { maakSku } = require('./sku');
 
 class Fout extends Error {
   constructor(status, bericht) { super(bericht); this.status = status; }
@@ -33,9 +34,16 @@ function wijnOpslaan(data, id) {
     db.prepare(`UPDATE wijnen SET ${velden.map((v) => `${v} = @${v}`).join(', ')} WHERE id = @id`).run({ ...pick(data, velden), id });
     return db.prepare('SELECT * FROM wijnen WHERE id = ?').get(id);
   }
-  if (!data.sku || !data.naam) throw new Fout(400, 'sku en naam zijn verplicht');
+  if (!data.naam) throw new Fout(400, 'naam is verplicht');
+  data = { ...data, sku: String(data.sku || '').trim().toUpperCase() || skuVoorstel(data) };
+  if (!velden.includes('sku')) velden.push('sku');
   const r = db.prepare(`INSERT INTO wijnen (${velden.join(',')}) VALUES (${velden.map((v) => '@' + v).join(',')})`).run(pick(data, velden));
   return db.prepare('SELECT * FROM wijnen WHERE id = ?').get(r.lastInsertRowid);
+}
+
+// Logische, unieke SKU op basis van land, producent, naam en jaargang (zie sku.js)
+function skuVoorstel(w) {
+  return maakSku(w, (sku) => !!db.prepare('SELECT 1 FROM wijnen WHERE sku = ?').get(sku));
 }
 
 // Alleen meegegeven velden wijzigen; null wist een prijs
@@ -368,7 +376,7 @@ function intercompanyAfrekenen({ bedrijf_code, van, tot }) {
 }
 
 module.exports = {
-  Fout, rond, wijnOpSku, wijnOpslaan, prijsZetten, voorraad, boek, verkoop, reserveer, vrijgeven,
+  Fout, rond, wijnOpSku, wijnOpslaan, skuVoorstel, prijsZetten, voorraad, boek, verkoop, reserveer, vrijgeven,
   afboekenVerdeeld, overdracht, terugdraaien, inkoper, eigenaarVan, bedrijfOpCode, saldo, locatieOpCode,
   inkooporderAanmaken, inkooporder, inkoopOntvangen, factuurMaken, factuur, intercompanyAfrekenen, gemiddeldeKostprijs, vandaag,
 };

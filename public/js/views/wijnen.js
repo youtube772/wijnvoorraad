@@ -51,7 +51,8 @@ async function wijnForm(w = {}) {
       <label class="vol">Druiven<input name="druiven" value="${v('druiven')}" placeholder="bv. Grenache, Syrah"></label>
     </div></div>
     <div class="groep"><h3>Codes en verpakking</h3><div class="velden">
-      <label>SKU *<input name="sku" required value="${v('sku')}" ${w.id ? 'readonly' : ''} placeholder="bv. FR-CDR-ROUGE-23"></label>
+      ${w.id ? html`<label>SKU <small>(vast: koppelingen gebruiken deze code)</small><input name="sku" value="${v('sku')}" readonly></label>`
+        : html`<label>SKU <small id="sku-uitleg">(automatisch: land-producent-wijn-jaargang)</small><input name="sku" placeholder="wordt automatisch gemaakt" autocomplete="off"></label>`}
       <label>EAN / barcode<input name="ean" value="${v('ean')}" inputmode="numeric"></label>
       <label>Inhoud (cl)<input name="inhoud_cl" type="number" value="${w.inhoud_cl ?? 75}"></label>
       <label>Alcohol %<input name="alcohol" type="number" step="0.1" value="${v('alcohol')}"></label>
@@ -75,6 +76,26 @@ const naarGetallen = (d) => {
   return d;
 };
 
+// SKU-veld vult zich terwijl je typt, tot je hem zelf aanpast
+function skuVoorstel(form) {
+  const veld = form.sku;
+  let timer;
+  const vraag = () => {
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      if (veld.dataset.handmatig || !form.naam.value.trim()) return;
+      const q = new URLSearchParams({ naam: form.naam.value, producent: form.producent.value, land: form.land.value, jaargang: form.jaargang.value });
+      try { veld.value = (await api('/sku-voorstel?' + q)).sku; } catch { /* voorstel is optioneel */ }
+    }, 250);
+  };
+  for (const n of ['naam', 'producent', 'land', 'jaargang']) form[n].addEventListener('input', vraag);
+  veld.addEventListener('input', () => {
+    if (veld.value.trim()) veld.dataset.handmatig = '1'; else { delete veld.dataset.handmatig; vraag(); }
+    $('#sku-uitleg', form).textContent = veld.dataset.handmatig ? '(eigen code; maak leeg voor automatisch)' : '(automatisch: land-producent-wijn-jaargang)';
+  });
+  vraag();
+}
+
 export async function nieuw(el, vanSku) {
   const basis = vanSku ? await api(`/wijnen/${encodeURIComponent(vanSku)}`) : {};
   if (vanSku) { // nieuwe jaargang: neem alles over behalve codes en jaargang
@@ -86,10 +107,13 @@ export async function nieuw(el, vanSku) {
     <div class="kop"><div><h1>${vanSku ? 'Nieuwe jaargang' : 'Nieuwe wijn'}</h1>${vanSku ? html`<p class="sub">Gegevens overgenomen van ${vanSku}</p>` : ''}</div></div>
     <form class="kaart inhoud" id="f">${await wijnForm(basis)}
       <div class="formvoet"><a class="knop" href="#wijnen">Annuleren</a><button class="knop primair">Wijn opslaan</button></div></form>`);
+  skuVoorstel($('#f', el));
   $('#f', el).addEventListener('submit', (e) => {
     e.preventDefault();
     bezig(e.submitter, async () => {
-      const w = await api('/wijnen', { method: 'POST', body: naarGetallen(leesForm(e.target)) });
+      const d = naarGetallen(leesForm(e.target));
+      if (!e.target.sku.dataset.handmatig) delete d.sku; // de server maakt dan zelf een unieke code
+      const w = await api('/wijnen', { method: 'POST', body: d });
       meld(`${w.naam} toegevoegd. Stel nu de prijzen in.`);
       ga(`wijn/${encodeURIComponent(w.sku)}`);
     });

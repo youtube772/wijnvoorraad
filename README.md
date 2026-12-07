@@ -11,6 +11,7 @@ Bevco-app (Claude) ── MCP   /mcp ──────────────�
 ## Hoe het werkt
 
 - **Wijnkaart**: één record per wijn (SKU, producent, regio, druiven, jaargang, EAN, btw-tarief, leverancier, Shopify-variant). Elk bedrijf heeft per wijn een eigen *verkoopprijs* en een *intern tarief*.
+- **SKU automatisch**: laat je de SKU leeg, dan maakt het systeem er een in de vorm `LAND-PRODUCENT-WIJN-JAARGANG`, bijvoorbeeld `FR-VOOR-COTRHO-23` of `ES-EJEM-CAVBRU-NV` zonder jaargang. Woorden als Domaine, Château en Bodega worden overgeslagen; bestaat de code al, dan komt er `-2` achter. Een eigen code mag ook. Na het opslaan ligt de SKU vast, omdat Shopify en de apps ermee werken. Een voorstel vraag je op met `GET /api/sku-voorstel?naam=&producent=&land=&jaargang=`.
 - **Voorraad per locatie en per bedrijf**: elke fles heeft een locatie en een eigenaar. Meestal is dat Vinonair, maar The Beverage Company kan ook eigen voorraad hebben, bijvoorbeeld van vóór dit systeem.
   - Een bedrijf mag zijn **eigen voorraad** gebruiken en die van **Vinonair**. Bij uitboeken gaat eerst de eigen voorraad op; alleen flessen van Vinonair worden doorbelast.
   - **Overdragen** maakt flessen van een ander bedrijf zonder dat ze verplaatsen. Een overdracht van Vinonair naar een ander bedrijf wordt doorbelast.
