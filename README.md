@@ -18,7 +18,7 @@ Bevco-app (Claude) ── MCP   /mcp ──────────────�
 - **Geen dubbele boekingen**: een boeking met een `referentie` (bijv. een ordernummer) wordt maar één keer verwerkt, ook als een webhook of app hem opnieuw stuurt.
 - **Inkoop**: je maakt een inkooporder en boekt daarna de ontvangst. Dan komen de flessen op voorraad tegen de inkoopprijs. De kostprijs is het gewogen gemiddelde van alle inkopen.
 - **Facturen**: elk bedrijf heeft eigen doorlopende nummers per jaar (`VIN-2026-0001`, `BEV-2026-0001`). Een factuur kan de voorraad direct afboeken. Een printbare versie staat op `/facturen/<nummer>.html`; via Afdrukken → PDF bewaar je hem als PDF.
-- **Doorbelasting tussen bedrijven**: de *inkoopentiteit* koopt in. Met één klik maakt die een factuur aan een ander bedrijf voor alle flessen die dat bedrijf in een periode heeft gebruikt. Daarvoor geldt het interne tarief, en anders de kostprijs. Al doorbelaste flessen komen er niet nog eens op.
+- **Doorbelasting tussen bedrijven**: **Vinonair** koopt in. Met één klik maakt Vinonair een factuur aan een ander bedrijf voor alle flessen die dat bedrijf in een periode heeft gebruikt. Daarvoor geldt het interne tarief, en anders de kostprijs. Al doorbelaste flessen komen er niet nog eens op.
 
 ## Starten
 
@@ -36,7 +36,7 @@ ADMIN_KEY=kies-een-lang-geheim npm start
 
 Open daarna http://localhost:3000 en log in met de `ADMIN_KEY`. Je kunt ook inloggen met de API-sleutel van een bedrijf; dan zie je alleen wat bij dat bedrijf hoort.
 
-`npm run seed` laadt **voorbeelddata**: drie bedrijven, vier wijnen en twee inkooporders. Het script toont ook de API-sleutels. Vervang de bedrijfsgegevens (adres, KvK, btw-nummer, IBAN) voordat je echte facturen maakt.
+`npm run seed` laadt **voorbeelddata**: Vinonair (inkoper, SnelStart) en The Beverage Company (Twinfield), vier wijnen en twee inkooporders. Het script toont ook de API-sleutels. Vervang de bedrijfsgegevens (adres, KvK, btw-nummer, IBAN) voordat je echte facturen maakt.
 
 | Variabele | Doel |
 |---|---|
@@ -46,6 +46,8 @@ Open daarna http://localhost:3000 en log in met de `ADMIN_KEY`. Je kunt ook inlo
 | `SHOPIFY_WEBHOOK_SECRET` | controleert dat webhooks echt van Shopify komen |
 | `SHOPIFY_STORE`, `SHOPIFY_TOKEN`, `SHOPIFY_LOCATION_ID` | voor het terugzetten van de voorraad naar Shopify |
 | `SHOPIFY_BEDRIJF` | welk bedrijf de Shopify-winkel is (standaard `VINONAIR`) |
+| `SNELSTART_SUBSCRIPTION_KEY`, `SNELSTART_CLIENT_KEY` | SnelStart-koppeling (Vinonair) |
+| `TWINFIELD_CLIENT_ID`, `TWINFIELD_CLIENT_SECRET`, `TWINFIELD_REFRESH_TOKEN` | Twinfield-koppeling (The Beverage Company) |
 
 ## Koppelen
 
@@ -85,12 +87,39 @@ Een Claude-artifact mag geen externe API aanroepen, maar kan wel een *connector*
 
 De sleutel staat in de URL, omdat een connector zonder OAuth geen headers meestuurt. Deel die URL dus niet. Gebruik voor productie bij voorkeur een aparte sleutel per app.
 
+## Boekhouding: SnelStart (Vinonair) en Twinfield (The Beverage Company)
+
+Elke factuur kan met één klik, of via de API, naar het boekhoudpakket van het juiste bedrijf:
+
+| Factuur | Vinonair → SnelStart | The Beverage Company → Twinfield |
+|---|---|---|
+| Klantfactuur van Vinonair | verkoopboeking | — |
+| Klantfactuur van Bevco | — | verkoopboeking (dagboek VRK) |
+| Doorbelasting Vinonair → Bevco | verkoopboeking | inkoopboeking (dagboek INK) |
+
+- **Bekijk eerst het voorbeeld**: `GET /api/facturen/:nummer/boekhouding`, of de knop *Voorbeeld*. Je ziet dan precies welke JSON (SnelStart) of XML (Twinfield) er verstuurd wordt.
+- **Versturen**: `POST /api/facturen/:nummer/boekhouding`. Een kant die al verzonden is, wordt overgeslagen, dus dubbel boeken kan niet. Bij een fout zie je de reden en kun je het opnieuw proberen.
+- **Nog niet in de boekhouding**: `GET /api/boekhouding/openstaand`.
+- **Terugval**: `GET /api/boekhouding/export.csv?van=&tot=` maakt een CSV voor de boekhouder. Is een factuur handmatig ingevoerd, markeer hem dan met `POST /api/facturen/:nummer/boekhouding/handmatig`.
+- **Rekeningschema**: grootboeknummers, btw-codes, dagboeken, de Twinfield-administratiecode (`office`) en debiteur- en crediteurcodes stel je in per bedrijf. Gebruik daarvoor `PUT /api/bedrijven/:code/boekhouding` met bijvoorbeeld:
+  ```json
+  { "config": { "office": "BEV001", "crediteur_codes": { "VINONAIR": "2000" },
+                "omzet_grootboek": { "21": "8000", "9": "8010", "0": "8020" } } }
+  ```
+  De standaardwaarden zijn voorbeelden. **Laat de boekhouder ze controleren.**
+- **Twinfield-debiteuren**: geef bij een klantfactuur van Bevco een `klant_code` mee, of stel `debiteur_codes` in. Twinfield maakt geen debiteuren automatisch aan. SnelStart wel: een onbekende klant wordt daar aangemaakt op naam.
+
+**Status: nog niet getest tegen echte administraties.** De koppelingen volgen de API-structuur van SnelStart (B2B API v2) en Twinfield (XML-webservices). Ze zijn alleen getest tegen een nagebootste server. Doe de eerste echte test met één factuur en controleer het voorbeeld eerst. Bij SnelStart moeten vooral de btw-soorten (`snelstart_btw` in de config) kloppen.
+
+Wat je per pakket moet regelen:
+- **SnelStart**: een abonnementssleutel via het SnelStart developer portal, en een koppelsleutel in SnelStart (Koppelingen → Maatwerk).
+- **Twinfield**: een OAuth-app bij Wolters Kluwer (client-id en secret). Daarna één keer inloggen om een refresh token te krijgen.
+
 ## Online zetten
 Het systeem is één Node-proces met een SQLite-bestand. Dat past op een kleine VPS of op Railway, Render of Fly.io (met een persistent volume voor `wijn.db`). Zet er altijd HTTPS voor. Maak dagelijks een back-up van `wijn.db`; zo'n kopie maak je met `sqlite3 wijn.db ".backup backup.db"`. Bij meer gebruik kun je overstappen op Postgres (bijvoorbeeld Supabase). Alleen `src/db.js` en de queries hoeven dan om.
 
 ## Nog te beslissen / bewust nog niet gebouwd
-- **Wie de voorraad bezit.** Nu koopt één inkoopentiteit in en belast door. Moet elk bedrijf een eigen voorraad hebben? Het schema kan dat al per locatie.
-- **Boekhouding.** Facturen doorzetten naar Moneybird of Exact is nog niet gebouwd; de API heeft wel alle gegevens daarvoor.
+- **Shopify-omzet in SnelStart.** Webshoporders boeken de voorraad af, maar de omzet zelf loopt nog via Shopify en de betaalprovider.
 - **Creditnota's.** Een factuur kan op `gecrediteerd` worden gezet, maar er komt dan nog geen aparte creditfactuur.
 - **Accijns.** Die zit nu in de inkoopprijs als je hem meerekent. Er is geen aparte accijnsadministratie.
 - **Gebruikers.** Er zijn alleen API-sleutels per bedrijf, nog geen persoonlijke logins.

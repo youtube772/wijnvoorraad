@@ -10,14 +10,16 @@ if (db.prepare('SELECT COUNT(*) AS n FROM bedrijven').get().n) {
 }
 const sleutel = () => 'wv_' + crypto.randomBytes(24).toString('hex');
 
+// Vinonair koopt de wijn in en belast door aan de andere bedrijven
 const bedrijven = [
-  { code: 'INKOOP', naam: 'Centrale Wijninkoop', prefix: 'INK', inkoop: 1 },
-  { code: 'VINONAIR', naam: 'Vinonair', prefix: 'VIN', inkoop: 0 },
-  { code: 'BEVCO', naam: 'The Beverage Company', prefix: 'BEV', inkoop: 0 },
+  { code: 'VINONAIR', naam: 'Vinonair', prefix: 'VIN', inkoop: 1, pakket: 'snelstart', config: {} },
+  { code: 'BEVCO', naam: 'The Beverage Company', prefix: 'BEV', inkoop: 0, pakket: 'twinfield',
+    config: { office: 'OFFICE-INVULLEN', crediteur_codes: { VINONAIR: '2000' } } },
 ];
 for (const b of bedrijven) {
-  db.prepare(`INSERT INTO bedrijven (code, naam, factuur_prefix, api_key, is_inkoopentiteit, adres, kvk, btw_nummer, iban)
-    VALUES (?,?,?,?,?,?,?,?,?)`).run(b.code, b.naam, b.prefix, sleutel(), b.inkoop, 'Adres invullen\n0000 AA Plaats', 'invullen', 'NL000000000B01', 'NL00 BANK 0000 0000 00');
+  db.prepare(`INSERT INTO bedrijven (code, naam, factuur_prefix, api_key, is_inkoopentiteit, boekhouding, boekhoud_config, adres, kvk, btw_nummer, iban)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(b.code, b.naam, b.prefix, sleutel(), b.inkoop, b.pakket, JSON.stringify(b.config),
+      'Adres invullen\n0000 AA Plaats', 'invullen', 'NL000000000B01', 'NL00 BANK 0000 0000 00');
 }
 db.prepare("INSERT INTO locaties (code, naam) VALUES ('MAGAZIJN','Hoofdmagazijn'), ('BEVCO-BAR','Voorraad bar Bevco')").run();
 const lev = db.prepare("INSERT INTO leveranciers (naam, land) VALUES ('Domaine Voorbeeld', 'Frankrijk')").run().lastInsertRowid;
@@ -32,7 +34,7 @@ const wijnen = [
 const bid = (c) => db.prepare('SELECT id FROM bedrijven WHERE code = ?').get(c).id;
 for (const { inkoop, vin, bev, ...w } of wijnen) {
   const r = s.wijnOpslaan(w);
-  s.prijsZetten(r.id, bid('VINONAIR'), { verkoopprijs: vin, intern_tarief: Math.round(inkoop * 1.1 * 100) / 100 });
+  s.prijsZetten(r.id, bid('VINONAIR'), { verkoopprijs: vin });
   s.prijsZetten(r.id, bid('BEVCO'), { verkoopprijs: Math.round(bev * 2.2 * 100) / 100, intern_tarief: Math.round(inkoop * 1.1 * 100) / 100 });
 }
 const io = s.inkooporderAanmaken({ leverancier_id: lev, referentie: 'PO-VOORBEELD-1', regels: [

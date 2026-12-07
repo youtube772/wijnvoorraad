@@ -71,7 +71,7 @@ async function api(pad, opties = {}) {
   return data;
 }
 function meld(t, fout) { const m = $('#melding'); m.textContent = t; m.style.background = fout ? 'var(--bad)' : ''; m.style.display = 'block'; clearTimeout(meld.t); meld.t = setTimeout(() => m.style.display = 'none', 4000); }
-const formData = (f) => Object.fromEntries([...new FormData(f)].filter(([, v]) => v !== '').map(([k, v]) => [k, /^-?\d+(\.\d+)?$/.test(v) && !['sku','ean','shopify_variant_id','referentie'].includes(k) ? Number(v) : v]));
+const formData = (f) => Object.fromEntries([...new FormData(f)].filter(([, v]) => v !== '').map(([k, v]) => [k, /^-?\d+(\.\d+)?$/.test(v) && !['sku','ean','shopify_variant_id','referentie','klant_code'].includes(k) ? Number(v) : v]));
 
 const TABS = { voorraad: 'Voorraad', wijnen: 'Wijnkaart', inkoop: 'Inkoop', mutaties: 'Mutaties', facturen: 'Facturen' };
 
@@ -178,26 +178,41 @@ const VIEWS = {
   async facturen() {
     const [f, w, bedr] = await Promise.all([api('/facturen'), api('/wijnen'), api('/bedrijven')]);
     const open = f.filter((x) => x.status === 'open');
-    $('#view').innerHTML = `<h2>Facturen</h2><p class="sub">Klantfacturen per bedrijf met doorlopende nummering, en doorbelastingen vanuit de centrale inkoop.</p>
+    $('#view').innerHTML = `<h2>Facturen</h2><p class="sub">Klantfacturen per bedrijf met doorlopende nummering, doorbelastingen door Vinonair, en de doorzet naar SnelStart en Twinfield.</p>
       <div class="kpi"><div><b>${open.length}</b><span>openstaand</span></div><div><b>${eur(open.reduce((s, x) => s + x.totaal_incl, 0))}</b><span>openstaand bedrag</span></div></div>
-      <div class="scroll"><table><thead><tr><th>Nummer</th><th>Van</th><th>Aan</th><th>Datum</th><th>Soort</th><th class="r">Incl. btw</th><th>Status</th><th></th></tr></thead>
-      <tbody>${f.map((x) => `<tr><td><a href="/facturen/${encodeURIComponent(x.nummer)}.html?key=${encodeURIComponent(KEY)}" target="_blank" rel="noopener">${esc(x.nummer)}</a></td>
-        <td>${esc(x.bedrijf)}</td><td>${esc(x.klant_naam)}</td><td>${esc(x.datum)}</td><td>${esc(x.soort)}</td><td class="r">${eur(x.totaal_incl)}</td>
+      <div class="scroll"><table><thead><tr><th>Nummer</th><th>Van</th><th>Aan</th><th>Datum</th><th>Soort</th><th class="r">Incl. btw</th><th>Status</th><th>Boekhouding</th><th></th></tr></thead>
+      <tbody>${f.map((x) => `<tr><td style="white-space:nowrap"><a href="/facturen/${encodeURIComponent(x.nummer)}.html?key=${encodeURIComponent(KEY)}" target="_blank" rel="noopener">${esc(x.nummer)}</a></td>
+        <td>${esc(x.bedrijf)}</td><td>${esc(x.klant_naam)}</td><td style="white-space:nowrap">${esc(x.datum)}</td><td>${esc(x.soort)}</td><td class="r">${eur(x.totaal_incl)}</td>
         <td><span class="tag ${x.status === 'betaald' ? 'ok' : 'laag'}">${esc(x.status)}</span></td>
-        <td>${x.status === 'open' ? `<button class="s" data-betaald="${esc(x.nummer)}">Betaald</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="8">Nog geen facturen.</td></tr>'}</tbody></table></div>
+        <td>${x.boekhouding ? esc(x.boekhouding) : '<span class="laag">nog niet</span>'}</td>
+        <td style="white-space:nowrap"><button class="s" data-voorbeeld="${esc(x.nummer)}">Voorbeeld</button>
+          <button class="s" data-boek="${esc(x.nummer)}">Naar boekhouding</button>
+          ${x.status === 'open' ? `<button class="s" data-betaald="${esc(x.nummer)}">Betaald</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="9">Nog geen facturen.</td></tr>'}</tbody></table></div>
+      <pre id="bk" class="scroll" style="display:none;padding:14px;font-size:13px;white-space:pre-wrap;margin-top:12px"></pre>
+      <p class="sub" style="margin-top:12px"><a id="csv" href="#">CSV-export voor de boekhouder</a> (alle facturen van ${esc(IK.naam)})</p>
       <form id="fact"><h3>Klantfactuur ${IK.admin ? '' : 'namens ' + esc(IK.naam)}</h3>
-        ${IK.admin ? `<label>Namens<select name="bedrijf">${bedr.filter((b) => !b.is_inkoopentiteit).map((b) => `<option value="${esc(b.code)}">${esc(b.naam)}</option>`).join('')}</select></label>` : ''}
-        <label>Klant<input name="klant_naam" required></label><label>Adres<input name="klant_adres"></label><label>Btw-nr klant<input name="klant_btw"></label>
+        ${IK.admin ? `<label>Namens<select name="bedrijf">${bedr.map((b) => `<option value="${esc(b.code)}">${esc(b.naam)}</option>`).join('')}</select></label>` : ''}
+        <label>Klant<input name="klant_naam" required></label><label>Adres<input name="klant_adres"></label><label>Btw-nr klant<input name="klant_btw"></label><label>Debiteurcode (Twinfield)<input name="klant_code"></label>
         <label>Wijn<select name="sku">${w.map((r) => `<option value="${esc(r.sku)}">${esc(r.naam)} ${esc(r.jaargang || '')}</option>`).join('')}</select></label>
         <label>Aantal<input name="aantal" type="number" min="1" required></label><label>Prijs (leeg = prijslijst)<input name="prijs" type="number" step="0.01"></label>
         <label>Voorraad afboeken<select name="afboeken"><option value="1">Ja</option><option value="">Nee, al geboekt</option></select></label><button class="b">Factuur maken</button></form>
-      ${IK.admin ? `<form id="ic"><h3>Doorbelasting vanuit centrale inkoop</h3>
+      ${IK.admin ? `<form id="ic"><h3>Doorbelasting door ${esc((bedr.find((b) => b.is_inkoopentiteit) || {}).naam || 'inkoper')}</h3>
         <label>Bedrijf<select name="bedrijf_code">${bedr.filter((b) => !b.is_inkoopentiteit).map((b) => `<option value="${esc(b.code)}">${esc(b.naam)}</option>`).join('')}</select></label>
         <label>Van<input name="van" type="date" required></label><label>Tot en met<input name="tot" type="date" required></label><button class="b">Doorbelasten</button></form>` : ''}`;
-    $('#view').onclick = (async (e) => { const n = e.target.dataset.betaald; if (!n) return;
-      try { await api(`/facturen/${encodeURIComponent(n)}/status`, { method: 'PATCH', body: { status: 'betaald' } }); render(); } catch (x) { meld(x.message, 1); } });
+    $('#view').onclick = (async (e) => { const d = e.target.dataset;
+      try {
+        if (d.betaald) { await api(`/facturen/${encodeURIComponent(d.betaald)}/status`, { method: 'PATCH', body: { status: 'betaald' } }); render(); }
+        if (d.voorbeeld) { const v = await api(`/facturen/${encodeURIComponent(d.voorbeeld)}/boekhouding`);
+          $('#bk').style.display = 'block'; $('#bk').textContent = v.map((x) => `${x.bedrijf} · ${x.richting} · ${x.pakket}${x.status ? ' · ' + x.status.status : ''}\n` +
+            (x.fout ? 'Probleem: ' + x.fout : x.verzoek?.xml || JSON.stringify(x.verzoek?.body ?? x.journaalpost, null, 2))).join('\n\n'); $('#bk').scrollIntoView({ behavior: 'smooth' }); }
+        if (d.boek) { const r = await api(`/facturen/${encodeURIComponent(d.boek)}/boekhouding`, { method: 'POST' });
+          meld(r.map((x) => `${x.bedrijf}: ${x.overgeslagen || x.status}${x.fout ? ' – ' + x.fout : ''}`).join(' | '), r.some((x) => x.status === 'fout')); render(); }
+      } catch (x) { meld(x.message, 1); } });
+    $('#csv').onclick = async (e) => { e.preventDefault();
+      const r = await fetch('/api/boekhouding/export.csv', { headers: { Authorization: 'Bearer ' + KEY } });
+      const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(await r.blob()), download: `boekhouding-${IK.code}.csv` }); a.click(); };
     $('#fact').addEventListener('submit', async (e) => { e.preventDefault(); const d = formData(e.target);
-      const body = { klant_naam: d.klant_naam, klant_adres: d.klant_adres, klant_btw: d.klant_btw, voorraad_afboeken: !!d.afboeken, regels: [{ sku: d.sku, aantal: d.aantal, prijs: d.prijs }] };
+      const body = { klant_naam: d.klant_naam, klant_adres: d.klant_adres, klant_btw: d.klant_btw, klant_code: d.klant_code, voorraad_afboeken: !!d.afboeken, regels: [{ sku: d.sku, aantal: d.aantal, prijs: d.prijs }] };
       try { const r = await fetch('/api/facturen', { method: 'POST', headers: { Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json', ...(d.bedrijf ? { 'X-Bedrijf': d.bedrijf } : {}) }, body: JSON.stringify(body) });
         const j = await r.json(); if (!r.ok) throw new Error(j.fout); meld('Factuur ' + j.nummer + ' gemaakt'); render(); } catch (x) { meld(x.message, 1); } });
     $('#ic')?.addEventListener('submit', async (e) => { e.preventDefault();

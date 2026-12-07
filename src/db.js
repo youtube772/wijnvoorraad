@@ -14,7 +14,9 @@ CREATE TABLE IF NOT EXISTS bedrijven (
   kvk TEXT, btw_nummer TEXT, adres TEXT, iban TEXT,
   factuur_prefix TEXT NOT NULL,       -- bv. 'VIN', 'BEV'
   api_key TEXT UNIQUE NOT NULL,
-  is_inkoopentiteit INTEGER NOT NULL DEFAULT 0  -- het bedrijf dat inkoopt en doorbelast
+  is_inkoopentiteit INTEGER NOT NULL DEFAULT 0, -- het bedrijf dat inkoopt en doorbelast (Vinonair)
+  boekhouding TEXT CHECK (boekhouding IN ('snelstart','twinfield')),
+  boekhoud_config TEXT NOT NULL DEFAULT '{}'    -- JSON: grootboeknummers, btw-codes, dagboeken (geen geheimen)
 );
 
 CREATE TABLE IF NOT EXISTS leveranciers (
@@ -97,6 +99,7 @@ CREATE TABLE IF NOT EXISTS facturen (
   bedrijf_id INTEGER NOT NULL REFERENCES bedrijven(id),     -- afzender
   soort TEXT NOT NULL CHECK (soort IN ('klant','intercompany')),
   klant_naam TEXT NOT NULL, klant_adres TEXT, klant_btw TEXT,
+  klant_code TEXT,                    -- debiteurcode in het boekhoudpakket (Twinfield)
   ontvanger_bedrijf_id INTEGER REFERENCES bedrijven(id),
   datum TEXT NOT NULL, vervaldatum TEXT,
   status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('concept','open','betaald','gecrediteerd')),
@@ -109,10 +112,31 @@ CREATE TABLE IF NOT EXISTS factuurregels (
   wijn_id INTEGER REFERENCES wijnen(id),
   omschrijving TEXT NOT NULL, aantal REAL NOT NULL, prijs REAL NOT NULL, btw_tarief REAL NOT NULL
 );
+-- Wat is naar welk boekhoudpakket gestuurd. Een intercompany-factuur heeft twee kanten:
+-- verkoop bij de afzender (SnelStart) en inkoop bij de ontvanger (Twinfield).
+CREATE TABLE IF NOT EXISTS boekhoud_exports (
+  id INTEGER PRIMARY KEY,
+  factuur_id INTEGER NOT NULL REFERENCES facturen(id),
+  bedrijf_id INTEGER NOT NULL REFERENCES bedrijven(id),
+  richting TEXT NOT NULL CHECK (richting IN ('verkoop','inkoop')),
+  pakket TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('verzonden','fout','handmatig')),
+  extern_id TEXT, fout TEXT,
+  tijd TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (factuur_id, bedrijf_id, richting)
+);
 CREATE TABLE IF NOT EXISTS nummering (
   bedrijf_id INTEGER NOT NULL, jaar INTEGER NOT NULL, laatste INTEGER NOT NULL,
   PRIMARY KEY (bedrijf_id, jaar)
 );
 `);
+
+// Kolommen toevoegen aan databases die al bestonden voor deze versie
+const kolom = (tabel, naam, def) => {
+  if (!db.prepare(`PRAGMA table_info(${tabel})`).all().some((c) => c.name === naam)) db.exec(`ALTER TABLE ${tabel} ADD COLUMN ${naam} ${def}`);
+};
+kolom('bedrijven', 'boekhouding', "TEXT CHECK (boekhouding IN ('snelstart','twinfield'))");
+kolom('bedrijven', 'boekhoud_config', "TEXT NOT NULL DEFAULT '{}'");
+kolom('facturen', 'klant_code', 'TEXT');
 
 module.exports = db;

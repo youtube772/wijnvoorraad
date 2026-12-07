@@ -6,6 +6,7 @@ const s = require('./services');
 const shopify = require('./shopify');
 const mcp = require('./mcp');
 const factuurHtml = require('./factuur-html');
+const boekhouding = require('./boekhouding');
 
 const app = express();
 // Shopify-webhook heeft de ruwe body nodig voor de HMAC-controle
@@ -114,7 +115,10 @@ api.post('/inkooporders', admin, h((req, res) => { res.status(201); return s.ink
 api.post('/inkooporders/:id/ontvangen', admin, h((req) => s.inkoopOntvangen(Number(req.params.id), req.body, req.bedrijf)));
 
 // Facturen
-api.get('/facturen', h((req) => db.prepare(`SELECT f.*, b.code AS bedrijf FROM facturen f JOIN bedrijven b ON b.id = f.bedrijf_id
+api.get('/facturen', h((req) => db.prepare(`SELECT f.*, b.code AS bedrijf,
+    (SELECT group_concat(bb.code || ':' || e.status, ', ') FROM boekhoud_exports e JOIN bedrijven bb ON bb.id = e.bedrijf_id
+      WHERE e.factuur_id = f.id) AS boekhouding
+  FROM facturen f JOIN bedrijven b ON b.id = f.bedrijf_id
   WHERE (@admin = 1 OR f.bedrijf_id = @bid OR f.ontvanger_bedrijf_id = @bid) ORDER BY f.id DESC`)
   .all({ admin: req.bedrijf.admin ? 1 : 0, bid: req.bedrijf.id })));
 const magFactuurZien = (req, f) => req.bedrijf.admin || f.bedrijf_id === req.bedrijf.id || f.ontvanger_bedrijf_id === req.bedrijf.id;
@@ -132,6 +136,49 @@ api.patch('/facturen/:nummer/status', h((req) => {
   return s.factuur(f.id);
 }));
 api.post('/intercompany', admin, h((req, res) => { res.status(201); return s.intercompanyAfrekenen(req.body); }));
+
+// Boekhouding (SnelStart voor Vinonair, Twinfield voor The Beverage Company)
+api.get('/bedrijven/:code/boekhouding', admin, h((req) => {
+  const b = db.prepare('SELECT * FROM bedrijven WHERE code = ?').get(req.params.code);
+  if (!b) throw new s.Fout(404, 'Onbekend bedrijf');
+  return { pakket: b.boekhouding, config: boekhouding.config(b) };
+}));
+api.put('/bedrijven/:code/boekhouding', admin, h((req) => {
+  const b = db.prepare('SELECT * FROM bedrijven WHERE code = ?').get(req.params.code);
+  if (!b) throw new s.Fout(404, 'Onbekend bedrijf');
+  const { pakket = b.boekhouding, config = {} } = req.body;
+  if (pakket && !['snelstart', 'twinfield'].includes(pakket)) throw new s.Fout(400, 'pakket moet snelstart of twinfield zijn');
+  const nieuw = { ...JSON.parse(b.boekhoud_config || '{}'), ...config };
+  db.prepare('UPDATE bedrijven SET boekhouding = ?, boekhoud_config = ? WHERE id = ?').run(pakket ?? null, JSON.stringify(nieuw), b.id);
+  return { pakket, config: boekhouding.config({ ...b, boekhouding: pakket, boekhoud_config: JSON.stringify(nieuw) }) };
+}));
+api.get('/boekhouding/openstaand', h((req) => boekhouding.openstaand(req.bedrijf.id)));
+api.get('/boekhouding/export.csv', (req, res) => {
+  const { van = '2000-01-01', tot = '2999-12-31' } = req.query;
+  res.type('text/csv').attachment(`boekhouding-${req.bedrijf.code}-${van}-${tot}.csv`).send(boekhouding.csv(req.bedrijf.id, van, tot));
+});
+const factuurVoorBoekhouding = (req) => {
+  const f = s.factuur(req.params.nummer);
+  if (!magFactuurZien(req, f)) throw new s.Fout(404, 'Factuur niet gevonden');
+  return f;
+};
+api.get('/facturen/:nummer/boekhouding', h((req) => {
+  const f = factuurVoorBoekhouding(req);
+  const v = boekhouding.voorbeeld(f.nummer);
+  return req.bedrijf.admin ? v : v.filter((x) => x.bedrijf === req.bedrijf.code);
+}));
+api.post('/facturen/:nummer/boekhouding', async (req, res) => {
+  try {
+    const f = factuurVoorBoekhouding(req);
+    res.json(await boekhouding.verstuur(f.nummer, req.bedrijf.admin ? {} : { alleen_bedrijf_id: req.bedrijf.id }));
+  } catch (e) { fout(res, e); }
+});
+api.post('/facturen/:nummer/boekhouding/handmatig', h((req) => {
+  const f = factuurVoorBoekhouding(req);
+  const richting = f.bedrijf_id === req.bedrijf.id ? 'verkoop' : 'inkoop';
+  boekhouding.markeerHandmatig(f.nummer, req.bedrijf.id, richting);
+  return { ok: true, richting };
+}));
 
 // Shopify-sync (beschikbare voorraad naar de webshop)
 api.post('/shopify/sync', admin, async (req, res) => { try { res.json(await shopify.syncNaarShopify()); } catch (e) { fout(res, e); } });

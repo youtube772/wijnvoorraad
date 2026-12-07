@@ -190,7 +190,7 @@ function volgendNummer(bedrijf, datum) {
 }
 
 // Klantfactuur. Met voorraad_afboeken: true wordt de voorraad in dezelfde transactie afgeboekt.
-function factuurMaken(bedrijf, { klant_naam, klant_adres, klant_btw, regels, datum, betaaltermijn = 14, referentie,
+function factuurMaken(bedrijf, { klant_naam, klant_adres, klant_btw, klant_code, regels, datum, betaaltermijn = 14, referentie,
   voorraad_afboeken = false, locatie, soort = 'klant', ontvanger_bedrijf_id = null }) {
   if (!klant_naam || !Array.isArray(regels) || !regels.length) throw new Fout(400, 'klant_naam en regels zijn verplicht');
   datum = datum || vandaag();
@@ -210,9 +210,9 @@ function factuurMaken(bedrijf, { klant_naam, klant_adres, klant_btw, regels, dat
     const excl = rond(uitgewerkt.reduce((s, r) => s + r.aantal * r.prijs, 0));
     const btw = rond(uitgewerkt.reduce((s, r) => s + r.aantal * r.prijs * r.btw_tarief / 100, 0));
     const nummer = volgendNummer(bedrijf, datum);
-    const f = db.prepare(`INSERT INTO facturen (nummer, bedrijf_id, soort, klant_naam, klant_adres, klant_btw, ontvanger_bedrijf_id,
-      datum, vervaldatum, referentie, totaal_excl, totaal_btw, totaal_incl) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-      .run(nummer, bedrijf.id, soort, klant_naam, klant_adres ?? null, klant_btw ?? null, ontvanger_bedrijf_id,
+    const f = db.prepare(`INSERT INTO facturen (nummer, bedrijf_id, soort, klant_naam, klant_adres, klant_btw, klant_code, ontvanger_bedrijf_id,
+      datum, vervaldatum, referentie, totaal_excl, totaal_btw, totaal_incl) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .run(nummer, bedrijf.id, soort, klant_naam, klant_adres ?? null, klant_btw ?? null, klant_code ?? null, ontvanger_bedrijf_id,
         datum, plusDagen(datum, betaaltermijn), referentie ?? null, excl, btw, rond(excl + btw));
     for (const r of uitgewerkt) {
       db.prepare('INSERT INTO factuurregels (factuur_id, wijn_id, omschrijving, aantal, prijs, btw_tarief) VALUES (?,?,?,?,?,?)')
