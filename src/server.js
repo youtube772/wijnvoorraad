@@ -15,6 +15,9 @@ app.use((req, res, next) => {
   res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'SAMEORIGIN' });
   next();
 });
+// Versie van deze uitrol: de webapp herlaadt zichzelf als die verandert
+const VERSIE = process.env.RAILWAY_DEPLOYMENT_ID || process.env.RAILWAY_GIT_COMMIT_SHA || String(Date.now());
+app.use((req, res, next) => { res.setHeader('X-App-Versie', VERSIE); next(); });
 app.get('/health', (req, res) => { db.prepare('SELECT 1').get(); res.json({ ok: true }); });
 // Shopify-webhook heeft de ruwe body nodig voor de HMAC-controle
 app.post('/webhooks/shopify', express.raw({ type: '*/*' }), (req, res) => {
@@ -233,7 +236,7 @@ app.post('/mcp/:sleutel', async (req, res) => {
 });
 app.get('/mcp/:sleutel', (req, res) => res.status(405).set('Allow', 'POST').end());
 
-app.use(express.static(path.join(__dirname, '..', 'public')));
+app.use(express.static(path.join(__dirname, '..', 'public'), { setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache') }));
 
 if (require.main === module) {
   const { ADMIN_KEY, NODE_ENV, SHOPIFY_SYNC_MINUTEN } = process.env;

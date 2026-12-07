@@ -80,18 +80,20 @@ const naarGetallen = (d) => {
 function skuVoorstel(form) {
   const veld = form.sku;
   let timer;
+  const uitleg = (tekst) => { $('#sku-uitleg', form).textContent = tekst
+    || (veld.dataset.handmatig ? '(eigen code; maak leeg voor automatisch)' : '(automatisch: land-producent-wijn-jaargang)'); };
   const vraag = () => {
     clearTimeout(timer);
     timer = setTimeout(async () => {
       if (veld.dataset.handmatig || !form.naam.value.trim()) return;
       const q = new URLSearchParams({ naam: form.naam.value, producent: form.producent.value, land: form.land.value, jaargang: form.jaargang.value });
-      try { veld.value = (await api('/sku-voorstel?' + q)).sku; } catch { /* voorstel is optioneel */ }
+      try { veld.value = (await api('/sku-voorstel?' + q)).sku; uitleg(); } catch (e) { uitleg('(geen voorstel: ' + e.message + ')'); }
     }, 250);
   };
   for (const n of ['naam', 'producent', 'land', 'jaargang']) form[n].addEventListener('input', vraag);
   veld.addEventListener('input', () => {
     if (veld.value.trim()) veld.dataset.handmatig = '1'; else { delete veld.dataset.handmatig; vraag(); }
-    $('#sku-uitleg', form).textContent = veld.dataset.handmatig ? '(eigen code; maak leeg voor automatisch)' : '(automatisch: land-producent-wijn-jaargang)';
+    uitleg();
   });
   vraag();
 }

@@ -30,11 +30,17 @@ export const wijnNaam = (w) => `${w.naam}${w.jaargang ? ' ' + w.jaargang : ''}`;
 
 // ---------- Sessie en API ----------
 export const sessie = { key: sessionStorage.getItem('wvkey') || '', ik: null };
+// Nieuwe versie online gezet? Dan herlaadt de app bij de volgende paginawissel
+let appVersie = null, nieuweVersie = false;
+export const nieuweVersieKlaar = () => nieuweVersie;
+
 export async function api(pad, { method = 'GET', body, bedrijf } = {}) {
   const headers = { Authorization: 'Bearer ' + sessie.key };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (bedrijf) headers['X-Bedrijf'] = bedrijf;
   const r = await fetch('/api' + pad, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined });
+  const versie = r.headers.get('X-App-Versie');
+  if (versie && appVersie && versie !== appVersie) nieuweVersie = true; else if (versie) appVersie = versie;
   if (r.status === 401) { window.dispatchEvent(new Event('uitgelogd')); throw new Error('Sessie verlopen, log opnieuw in'); }
   const tekst = await r.text();
   const data = tekst ? JSON.parse(tekst) : null;

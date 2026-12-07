@@ -1,5 +1,5 @@
 // Webapp: inloggen, navigatie en routering (#pagina/parameter).
-import { $, html, raw, zet, api, sessie, meld, wisCache } from './lib.js';
+import { $, html, raw, zet, api, sessie, meld, wisCache, nieuweVersieKlaar } from './lib.js';
 import dashboard from './views/dashboard.js';
 import * as wijnen from './views/wijnen.js';
 import * as voorraad from './views/voorraad.js';
@@ -42,6 +42,7 @@ function tekenNav(actief) {
 
 let laatste = 0;
 async function route() {
+  if (nieuweVersieKlaar()) { location.reload(); return; } // nieuwe uitrol: haal de nieuwe app op
   const [naam, ...rest] = (location.hash.slice(1) || 'dashboard').split('/');
   const param = rest.length ? decodeURIComponent(rest.join('/')) : null;
   const r = ROUTES[naam] && (sessie.ik.admin || !ROUTES[naam].admin) ? ROUTES[naam] : ROUTES.dashboard;
