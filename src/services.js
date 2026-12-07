@@ -52,29 +52,70 @@ function prijsZetten(wijnId, bedrijfId, prijs) {
 function pick(o, keys) { const r = {}; for (const k of keys) r[k] = o[k]; return r; }
 
 // ---------- Voorraad ----------
-// fysiek     = flessen die er echt staan
-// gereserveerd = toegezegd aan orders die nog niet zijn afgehandeld
-// beschikbaar = fysiek - gereserveerd  (dit is wat webshops mogen verkopen)
-const VOORRAAD_SQL = `
-  SELECT w.id AS wijn_id, w.sku, w.naam, w.jaargang, w.kleur, w.minimum_voorraad,
-    COALESCE(SUM(CASE WHEN m.type NOT IN ('reservering','vrijgave') THEN m.aantal END), 0) AS fysiek,
-    COALESCE(-SUM(CASE WHEN m.type IN ('reservering','vrijgave') THEN m.aantal END), 0) AS gereserveerd,
-    COALESCE(SUM(m.aantal), 0) AS beschikbaar
-  FROM wijnen w LEFT JOIN mutaties m ON m.wijn_id = w.id {LOC}
-  WHERE w.actief = 1 {FILTER}
-  GROUP BY w.id ORDER BY w.naam`;
+// Elke fles heeft een eigenaar (bedrijf) en een locatie.
+//   fysiek       = flessen die er echt staan
+//   gereserveerd = toegezegd aan orders/events die nog niet zijn afgehandeld
+//   beschikbaar  = fysiek - gereserveerd
+// Een bedrijf mag zijn eigen voorraad gebruiken én die van de inkoper (Vinonair). Bij uitboeken gaat eerst
+// de eigen voorraad op; wat daarna van de inkoper komt, wordt later doorbelast.
 
-function voorraad({ sku, locatie } = {}) {
-  const params = {};
-  let loc = '', filter = '';
-  if (locatie) { loc = 'AND m.locatie_id = @loc'; params.loc = locatieOpCode(locatie).id; }
-  if (sku) { filter = 'AND w.sku = @sku'; params.sku = sku; }
-  const rijen = db.prepare(VOORRAAD_SQL.replace('{LOC}', loc).replace('{FILTER}', filter)).all(params);
-  return rijen.map((r) => ({ ...r, kostprijs: gemiddeldeKostprijs(r.wijn_id), onder_minimum: r.beschikbaar < r.minimum_voorraad }));
+function inkoper() {
+  return db.prepare('SELECT * FROM bedrijven WHERE is_inkoopentiteit = 1 ORDER BY id LIMIT 1').get()
+    || db.prepare('SELECT * FROM bedrijven ORDER BY id LIMIT 1').get();
+}
+function bedrijfOpCode(code) {
+  const b = db.prepare('SELECT * FROM bedrijven WHERE code = ?').get(code);
+  if (!b) throw new Fout(404, `Onbekend bedrijf: ${code}`);
+  return b;
+}
+// Eigenaar uit een code, id of bedrijfsobject; standaard de inkoper
+function eigenaarVan(e) {
+  if (e == null || e === '') return inkoper();
+  if (typeof e === 'object') return e;
+  if (typeof e === 'number') return db.prepare('SELECT * FROM bedrijven WHERE id = ?').get(e) || inkoper();
+  return bedrijfOpCode(e);
+}
+// Welke eigenaren mag een bedrijf gebruiken, in volgorde van voorkeur
+function eigenarenVoor(bedrijf) {
+  const ink = inkoper();
+  return bedrijf.id === ink.id ? [ink] : [bedrijf, ink];
 }
 
-function beschikbaar(wijnId, locatieId) {
-  return db.prepare('SELECT COALESCE(SUM(aantal),0) AS n FROM mutaties WHERE wijn_id = ? AND locatie_id = ?').get(wijnId, locatieId).n;
+function voorraad({ sku, locatie, eigenaar, voor_bedrijf } = {}) {
+  const params = {};
+  const voorw = [];
+  if (locatie) { voorw.push('m.locatie_id = @loc'); params.loc = locatieOpCode(locatie).id; }
+  let eigenaren = null;
+  if (eigenaar) eigenaren = [eigenaarVan(eigenaar)];
+  else if (voor_bedrijf) eigenaren = eigenarenVoor(voor_bedrijf);
+  if (eigenaren) voorw.push(`m.eigenaar_id IN (${eigenaren.map((e) => Number(e.id)).join(',')})`);
+  const wijnen = db.prepare(`SELECT id AS wijn_id, sku, naam, jaargang, kleur, minimum_voorraad FROM wijnen
+    WHERE actief = 1 ${sku ? 'AND sku = @sku' : ''} ORDER BY naam`).all(sku ? { sku } : {});
+  const saldi = db.prepare(`SELECT m.wijn_id, b.code AS eigenaar,
+      COALESCE(SUM(CASE WHEN m.type NOT IN ('reservering','vrijgave') THEN m.aantal END), 0) AS fysiek,
+      COALESCE(-SUM(CASE WHEN m.type IN ('reservering','vrijgave') THEN m.aantal END), 0) AS gereserveerd,
+      COALESCE(SUM(m.aantal), 0) AS beschikbaar
+    FROM mutaties m LEFT JOIN bedrijven b ON b.id = m.eigenaar_id
+    ${voorw.length ? 'WHERE ' + voorw.join(' AND ') : ''} GROUP BY m.wijn_id, m.eigenaar_id`).all(params);
+  const perWijn = new Map();
+  for (const r of saldi) {
+    if (!perWijn.has(r.wijn_id)) perWijn.set(r.wijn_id, []);
+    perWijn.get(r.wijn_id).push(r);
+  }
+  return wijnen.map((w) => {
+    const rij = perWijn.get(w.wijn_id) || [];
+    const som = (k) => rij.reduce((n, r) => n + r[k], 0);
+    const per_eigenaar = Object.fromEntries(rij.filter((r) => r.fysiek || r.gereserveerd)
+      .map((r) => [r.eigenaar || '?', { fysiek: r.fysiek, gereserveerd: r.gereserveerd, beschikbaar: r.beschikbaar }]));
+    const beschikbaar = som('beschikbaar');
+    return { ...w, fysiek: som('fysiek'), gereserveerd: som('gereserveerd'), beschikbaar, per_eigenaar,
+      kostprijs: gemiddeldeKostprijs(w.wijn_id), onder_minimum: beschikbaar < w.minimum_voorraad };
+  });
+}
+
+function saldo(wijnId, locatieId, eigenaarId) {
+  return db.prepare('SELECT COALESCE(SUM(aantal),0) AS n FROM mutaties WHERE wijn_id = ? AND locatie_id = ? AND eigenaar_id IS ?')
+    .get(wijnId, locatieId, eigenaarId).n;
 }
 
 // Gewogen gemiddelde inkoopprijs over alle inkoopboekingen
@@ -84,9 +125,10 @@ function gemiddeldeKostprijs(wijnId) {
   return r.n ? rond(r.waarde / r.n) : null;
 }
 
-// Eén mutatie boeken. Afboekingen mogen de voorraad niet negatief maken (tenzij correctie).
+// Eén mutatie boeken op een (wijn, locatie, eigenaar). Afboekingen mogen die voorraad niet negatief maken,
+// behalve bij correcties, vrijgaven en als negatief_toestaan is gezet (bv. een al betaalde webshop-order).
 // Met een idempotentie_sleutel wordt dezelfde boeking nooit dubbel verwerkt (webhooks worden soms herhaald).
-function boek({ sku, locatie, aantal, type, bedrijf_id, kostprijs, referentie, bron, idempotentie_sleutel, opmerking, negatief_toestaan }) {
+function boek({ sku, locatie, eigenaar, aantal, type, bedrijf_id, kostprijs, referentie, bron, idempotentie_sleutel, opmerking, negatief_toestaan }) {
   if (!Number.isInteger(aantal) || aantal === 0) throw new Fout(400, 'aantal moet een geheel getal ongelijk aan 0 zijn');
   if (idempotentie_sleutel) {
     const bestaand = db.prepare('SELECT * FROM mutaties WHERE idempotentie_sleutel = ?').get(idempotentie_sleutel);
@@ -94,57 +136,113 @@ function boek({ sku, locatie, aantal, type, bedrijf_id, kostprijs, referentie, b
   }
   const w = wijnOpSku(sku);
   const l = locatieOpCode(locatie);
-  if (aantal < 0 && !negatief_toestaan && type !== 'correctie' && type !== 'vrijgave' && beschikbaar(w.id, l.id) + aantal < 0) {
-    throw new Fout(409, `Onvoldoende voorraad voor ${sku} op ${l.code}: beschikbaar ${beschikbaar(w.id, l.id)}, gevraagd ${-aantal}`);
+  const e = eigenaarVan(eigenaar);
+  if (aantal < 0 && !negatief_toestaan && !['correctie', 'vrijgave'].includes(type)) {
+    const n = saldo(w.id, l.id, e.id);
+    if (n + aantal < 0) throw new Fout(409, `Onvoldoende voorraad van ${e.naam} voor ${sku} op ${l.code}: beschikbaar ${n}, gevraagd ${-aantal}`);
   }
   if (kostprijs == null && type !== 'inkoop') kostprijs = gemiddeldeKostprijs(w.id);
-  const r = db.prepare(`INSERT INTO mutaties (wijn_id, locatie_id, aantal, type, bedrijf_id, kostprijs, referentie, bron, idempotentie_sleutel, opmerking)
-    VALUES (?,?,?,?,?,?,?,?,?,?)`).run(w.id, l.id, aantal, type, bedrijf_id ?? null, kostprijs ?? null,
+  const r = db.prepare(`INSERT INTO mutaties (wijn_id, locatie_id, eigenaar_id, aantal, type, bedrijf_id, kostprijs, referentie, bron, idempotentie_sleutel, opmerking)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(w.id, l.id, e.id, aantal, type, bedrijf_id ?? null, kostprijs ?? null,
       referentie ?? null, bron ?? null, idempotentie_sleutel ?? null, opmerking ?? null);
   return db.prepare('SELECT * FROM mutaties WHERE id = ?').get(r.lastInsertRowid);
 }
 
 const boekTransactie = db.transaction((regels) => regels.map(boek));
 
+// Flessen afboeken voor een bedrijf, verdeeld over eigenaren en locaties:
+// eerst de eigen voorraad, dan die van de inkoper; op de gekozen locatie, of anders eerst het hoofdmagazijn.
+function afboekenVerdeeld(bedrijf, { sku, aantal, locatie, type, referentie, bron, sleutel, negatief_toestaan, opmerking }) {
+  if (!Number.isInteger(aantal) || aantal <= 0) throw new Fout(400, `Ongeldig aantal voor ${sku}`);
+  if (sleutel) { // al eerder verwerkt?
+    const eerder = db.prepare('SELECT * FROM mutaties WHERE idempotentie_sleutel = ? OR idempotentie_sleutel LIKE ?').all(sleutel, sleutel + '#%');
+    if (eerder.length) return eerder.map((m) => ({ ...m, dubbel: true }));
+  }
+  const w = wijnOpSku(sku);
+  const locaties = locatie ? [locatieOpCode(locatie)] : db.prepare('SELECT * FROM locaties ORDER BY id').all();
+  const bronnen = [];
+  for (const e of eigenarenVoor(bedrijf)) {
+    for (const l of locaties) bronnen.push({ e, l, n: saldo(w.id, l.id, e.id) });
+  }
+  // binnen één eigenaar: de locatie met de meeste voorraad eerst, maar het eerste magazijn wint bij gelijkspel
+  const volgorde = bronnen.map((b, i) => ({ ...b, i })).sort((a, b) => (a.e.id === b.e.id ? (b.n - a.n) || (a.i - b.i) : a.i - b.i));
+  let rest = aantal;
+  const delen = [];
+  for (const b of volgorde) {
+    if (rest <= 0) break;
+    const neem = Math.min(rest, Math.max(0, b.n));
+    if (neem > 0) { delen.push({ ...b, neem }); rest -= neem; }
+  }
+  if (rest > 0) {
+    if (!negatief_toestaan) {
+      const totaal = bronnen.reduce((n, b) => n + Math.max(0, b.n), 0);
+      throw new Fout(409, `Onvoldoende voorraad voor ${sku}${locatie ? ' op ' + locatie : ''}: beschikbaar ${totaal}, gevraagd ${aantal}`);
+    }
+    const eerste = volgorde[0];
+    const al = delen.find((d) => d.e.id === eerste.e.id && d.l.id === eerste.l.id);
+    if (al) al.neem += rest; else delen.push({ ...eerste, neem: rest });
+  }
+  return delen.map((d, k) => boek({ sku, locatie: d.l.code, eigenaar: d.e, aantal: -d.neem, type, bedrijf_id: bedrijf.id, referentie, bron,
+    opmerking, negatief_toestaan: true, idempotentie_sleutel: sleutel ? `${sleutel}#${k}` : null }));
+}
+
 // Verkoop / gebruik door een bedrijf (webshop-order, horeca, proeverij)
 function verkoop(bedrijf, { regels, referentie, locatie, type = 'verkoop', bron = 'api', reservering_vrijgeven = false, negatief_toestaan = false }) {
   if (!Array.isArray(regels) || !regels.length) throw new Fout(400, 'regels is verplicht');
   if (!['verkoop', 'proeverij', 'breuk'].includes(type)) throw new Fout(400, 'type moet verkoop, proeverij of breuk zijn');
-  const boekingen = [];
-  regels.forEach((r, i) => {
-    const sleutel = `${bedrijf.code}:${referentie || 'x'}:${r.sku}:${i}`;
-    if (reservering_vrijgeven) {
-      boekingen.push({ sku: r.sku, locatie, aantal: r.aantal, type: 'vrijgave', bedrijf_id: bedrijf.id, referentie, bron,
-        idempotentie_sleutel: referentie ? `vrij:${sleutel}` : null });
-    }
-    boekingen.push({ sku: r.sku, locatie, aantal: -Math.abs(r.aantal), type, bedrijf_id: bedrijf.id, referentie, bron, negatief_toestaan,
-      idempotentie_sleutel: referentie ? `${type}:${sleutel}` : null });
-  });
-  return boekTransactie(boekingen);
+  return db.transaction(() => regels.flatMap((r, i) => {
+    const sleutel = referentie ? `${type}:${bedrijf.code}:${referentie}:${r.sku}:${i}` : null;
+    if (reservering_vrijgeven && referentie) vrijgeven(bedrijf, { referentie, sku: r.sku });
+    return afboekenVerdeeld(bedrijf, { sku: r.sku, aantal: Math.abs(r.aantal), locatie, type, referentie, bron, sleutel, negatief_toestaan });
+  }))();
 }
 
 // Reserveren (bv. bij een openstaande webshop-order of een event)
 function reserveer(bedrijf, { regels, referentie, locatie, bron = 'api' }) {
-  return boekTransactie(regels.map((r, i) => ({ sku: r.sku, locatie, aantal: -Math.abs(r.aantal), type: 'reservering',
-    bedrijf_id: bedrijf.id, referentie, bron, idempotentie_sleutel: referentie ? `res:${bedrijf.code}:${referentie}:${r.sku}:${i}` : null })));
+  if (!Array.isArray(regels) || !regels.length) throw new Fout(400, 'regels is verplicht');
+  return db.transaction(() => regels.flatMap((r, i) => afboekenVerdeeld(bedrijf, { sku: r.sku, aantal: Math.abs(r.aantal), locatie,
+    type: 'reservering', referentie, bron, sleutel: referentie ? `res:${bedrijf.code}:${referentie}:${r.sku}:${i}` : null })))();
 }
 
-// Reservering annuleren zonder verkoop
-function vrijgeven(bedrijf, { referentie }) {
-  const open = db.prepare(`SELECT w.sku, l.code AS locatie, SUM(m.aantal) AS netto FROM mutaties m
+// Reservering annuleren zonder verkoop (optioneel alleen voor één wijn)
+function vrijgeven(bedrijf, { referentie, sku }) {
+  const open = db.prepare(`SELECT w.sku, l.code AS locatie, m.eigenaar_id, SUM(m.aantal) AS netto FROM mutaties m
     JOIN wijnen w ON w.id = m.wijn_id JOIN locaties l ON l.id = m.locatie_id
-    WHERE m.referentie = ? AND m.bedrijf_id = ? AND m.type IN ('reservering','vrijgave')
-    GROUP BY m.wijn_id, m.locatie_id HAVING netto < 0`).all(referentie, bedrijf.id);
-  return boekTransactie(open.map((o) => ({ sku: o.sku, locatie: o.locatie, aantal: -o.netto, type: 'vrijgave',
+    WHERE m.referentie = ? AND m.bedrijf_id = ? AND m.type IN ('reservering','vrijgave') ${sku ? 'AND w.sku = ?' : ''}
+    GROUP BY m.wijn_id, m.locatie_id, m.eigenaar_id HAVING netto < 0`).all(...[referentie, bedrijf.id, ...(sku ? [sku] : [])]);
+  return boekTransactie(open.map((o) => ({ sku: o.sku, locatie: o.locatie, eigenaar: o.eigenaar_id, aantal: -o.netto, type: 'vrijgave',
     bedrijf_id: bedrijf.id, referentie, bron: 'api' })));
 }
 
+// Een eerdere verkoop terugdraaien (bv. geannuleerde webshop-order): precies terug naar dezelfde eigenaar en locatie
+function terugdraaien(bedrijf, { referentie, bron, opmerking }) {
+  const netto = db.prepare(`SELECT w.sku, l.code AS locatie, m.eigenaar_id, SUM(m.aantal) AS netto FROM mutaties m
+    JOIN wijnen w ON w.id = m.wijn_id JOIN locaties l ON l.id = m.locatie_id
+    WHERE m.referentie = ? AND m.bedrijf_id = ? AND m.type = 'verkoop'
+    GROUP BY m.wijn_id, m.locatie_id, m.eigenaar_id HAVING netto < 0`).all(referentie, bedrijf.id);
+  return boekTransactie(netto.map((o) => ({ sku: o.sku, locatie: o.locatie, eigenaar: o.eigenaar_id, aantal: -o.netto, type: 'verkoop',
+    bedrijf_id: bedrijf.id, referentie, bron, opmerking })));
+}
+
+// Eigendom overdragen (bv. Bevco neemt flessen van Vinonair over, of andersom). Flessen blijven op dezelfde locatie.
+// Overdracht van de inkoper naar een ander bedrijf wordt meegenomen in de doorbelasting.
+function overdracht({ sku, locatie, van, naar, aantal, opmerking, bron = 'admin' }) {
+  const v = eigenaarVan(van), n = eigenaarVan(naar);
+  if (v.id === n.id) throw new Fout(400, 'Kies twee verschillende bedrijven');
+  if (!Number.isInteger(aantal) || aantal <= 0) throw new Fout(400, 'aantal moet positief zijn');
+  return boekTransactie([
+    { sku, locatie, eigenaar: v, aantal: -aantal, type: 'overdracht', bedrijf_id: n.id, bron, opmerking: opmerking || `naar ${n.naam}` },
+    { sku, locatie, eigenaar: n, aantal, type: 'overdracht', bedrijf_id: n.id, bron, opmerking: opmerking || `van ${v.naam}` },
+  ]);
+}
+
 // ---------- Inkoop ----------
-function inkooporderAanmaken({ leverancier_id, referentie, besteldatum, opmerking, regels }) {
+function inkooporderAanmaken({ leverancier_id, referentie, besteldatum, opmerking, regels, eigenaar }) {
   if (!leverancier_id || !Array.isArray(regels) || !regels.length) throw new Fout(400, 'leverancier_id en regels zijn verplicht');
+  const e = eigenaarVan(eigenaar);
   return db.transaction(() => {
-    const r = db.prepare('INSERT INTO inkooporders (leverancier_id, referentie, besteldatum, opmerking) VALUES (?,?,?,?)')
-      .run(leverancier_id, referentie ?? null, besteldatum ?? vandaag(), opmerking ?? null);
+    const r = db.prepare('INSERT INTO inkooporders (leverancier_id, referentie, besteldatum, opmerking, eigenaar_id) VALUES (?,?,?,?,?)')
+      .run(leverancier_id, referentie ?? null, besteldatum ?? vandaag(), opmerking ?? null, e.id);
     for (const regel of regels) {
       db.prepare('INSERT INTO inkoopregels (inkooporder_id, wijn_id, aantal, inkoopprijs) VALUES (?,?,?,?)')
         .run(r.lastInsertRowid, wijnOpSku(regel.sku).id, regel.aantal, regel.inkoopprijs);
@@ -154,7 +252,8 @@ function inkooporderAanmaken({ leverancier_id, referentie, besteldatum, opmerkin
 }
 
 function inkooporder(id) {
-  const o = db.prepare(`SELECT io.*, l.naam AS leverancier FROM inkooporders io JOIN leveranciers l ON l.id = io.leverancier_id WHERE io.id = ?`).get(id);
+  const o = db.prepare(`SELECT io.*, l.naam AS leverancier, b.code AS eigenaar, b.naam AS eigenaar_naam FROM inkooporders io
+    JOIN leveranciers l ON l.id = io.leverancier_id LEFT JOIN bedrijven b ON b.id = io.eigenaar_id WHERE io.id = ?`).get(id);
   if (!o) throw new Fout(404, 'Inkooporder niet gevonden');
   o.regels = db.prepare(`SELECT ir.*, w.sku, w.naam FROM inkoopregels ir JOIN wijnen w ON w.id = ir.wijn_id WHERE inkooporder_id = ?`).all(id);
   o.totaal = rond(o.regels.reduce((s, r) => s + r.aantal * r.inkoopprijs, 0));
@@ -170,7 +269,7 @@ function inkoopOntvangen(id, { locatie, regels } = {}, bedrijf) {
       const aantal = Array.isArray(regels) ? Number(regels.find((r) => r.sku === regel.sku)?.aantal ?? 0) : regel.aantal - regel.ontvangen;
       if (!Number.isInteger(aantal) || aantal < 0) throw new Fout(400, `Ongeldig aantal voor ${regel.sku}`);
       if (aantal <= 0) continue;
-      boek({ sku: regel.sku, locatie, aantal, type: 'inkoop', bedrijf_id: bedrijf?.id, kostprijs: regel.inkoopprijs,
+      boek({ sku: regel.sku, locatie, eigenaar: order.eigenaar_id, aantal, type: 'inkoop', bedrijf_id: bedrijf?.id, kostprijs: regel.inkoopprijs,
         referentie: `INK-${id}`, bron: 'admin' });
       db.prepare('UPDATE inkoopregels SET ontvangen = ontvangen + ? WHERE id = ?').run(aantal, regel.id);
     }
@@ -222,7 +321,7 @@ function factuurMaken(bedrijf, { klant_naam, klant_adres, klant_btw, klant_code,
       db.prepare('INSERT INTO factuurregels (factuur_id, wijn_id, omschrijving, aantal, prijs, btw_tarief) VALUES (?,?,?,?,?,?)')
         .run(f.lastInsertRowid, r.wijn_id, r.omschrijving, r.aantal, r.prijs, r.btw_tarief);
       if (voorraad_afboeken && r.sku) {
-        boek({ sku: r.sku, locatie, aantal: -Math.abs(r.aantal), type: 'verkoop', bedrijf_id: bedrijf.id, referentie: nummer, bron: 'factuur' });
+        afboekenVerdeeld(bedrijf, { sku: r.sku, aantal: Math.abs(r.aantal), locatie, type: 'verkoop', referentie: nummer, bron: 'factuur' });
       }
     }
     return factuur(f.lastInsertRowid);
@@ -237,8 +336,9 @@ function factuur(idOfNummer) {
   return f;
 }
 
-// Intercompany: de inkoopentiteit belast een ander bedrijf door voor alle flessen die dat bedrijf
-// in de periode heeft gebruikt (verkoop, proeverij, breuk) en nog niet zijn doorbelast.
+// Intercompany: de inkoopentiteit belast een ander bedrijf door voor alle flessen van de inkoper die dat bedrijf
+// in de periode heeft gebruikt (verkoop, proeverij, breuk) of overgenomen, en die nog niet zijn doorbelast.
+// Flessen uit de eigen voorraad van het bedrijf tellen niet mee.
 function intercompanyAfrekenen({ bedrijf_code, van, tot }) {
   const inkoper = db.prepare('SELECT * FROM bedrijven WHERE is_inkoopentiteit = 1').get();
   if (!inkoper) throw new Fout(400, 'Er is geen inkoopentiteit ingesteld');
@@ -246,13 +346,13 @@ function intercompanyAfrekenen({ bedrijf_code, van, tot }) {
   if (!afnemer) throw new Fout(404, `Onbekend bedrijf: ${bedrijf_code}`);
   if (afnemer.id === inkoper.id) throw new Fout(400, 'De inkoopentiteit belast zichzelf niet door');
   const muts = db.prepare(`SELECT m.*, w.sku FROM mutaties m JOIN wijnen w ON w.id = m.wijn_id
-    WHERE m.bedrijf_id = ? AND m.type IN ('verkoop','proeverij','breuk') AND m.intercompany_factuur_id IS NULL
-      AND date(m.tijd) BETWEEN ? AND ?`).all(afnemer.id, van, tot);
+    WHERE m.bedrijf_id = ? AND m.eigenaar_id = ? AND m.type IN ('verkoop','proeverij','breuk','overdracht')
+      AND m.intercompany_factuur_id IS NULL AND date(m.tijd) BETWEEN ? AND ?`).all(afnemer.id, inkoper.id, van, tot);
   if (!muts.length) throw new Fout(404, 'Geen door te belasten mutaties in deze periode');
   const perSku = new Map();
   for (const m of muts) perSku.set(m.sku, (perSku.get(m.sku) || 0) + -m.aantal);
   return db.transaction(() => {
-    const regels = [...perSku].map(([sku, aantal]) => {
+    const regels = [...perSku].filter(([, aantal]) => aantal > 0).map(([sku, aantal]) => {
       const w = wijnOpSku(sku);
       const p = db.prepare('SELECT intern_tarief FROM prijzen WHERE wijn_id = ? AND bedrijf_id = ?').get(w.id, afnemer.id);
       const prijs = p?.intern_tarief ?? gemiddeldeKostprijs(w.id);
@@ -269,5 +369,6 @@ function intercompanyAfrekenen({ bedrijf_code, van, tot }) {
 
 module.exports = {
   Fout, rond, wijnOpSku, wijnOpslaan, prijsZetten, voorraad, boek, verkoop, reserveer, vrijgeven,
+  afboekenVerdeeld, overdracht, terugdraaien, inkoper, eigenaarVan, bedrijfOpCode, saldo, locatieOpCode,
   inkooporderAanmaken, inkooporder, inkoopOntvangen, factuurMaken, factuur, intercompanyAfrekenen, gemiddeldeKostprijs, vandaag,
 };

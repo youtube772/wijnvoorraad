@@ -78,7 +78,7 @@ api.get('/wijnen', h((req) => db.prepare(`SELECT w.*, l.naam AS leverancier, p.v
 api.get('/wijnen/:sku', h((req) => {
   const w = s.wijnOpSku(req.params.sku);
   const prijzen = db.prepare('SELECT b.code AS bedrijf, p.verkoopprijs, p.intern_tarief FROM prijzen p JOIN bedrijven b ON b.id = p.bedrijf_id WHERE wijn_id = ?').all(w.id);
-  return { ...w, voorraad: s.voorraad({ sku: w.sku })[0],
+  return { ...w, voorraad: s.voorraad({ sku: w.sku, ...(req.bedrijf.admin ? {} : { voor_bedrijf: req.bedrijf }) })[0],
     prijzen: req.bedrijf.admin ? prijzen : prijzen.filter((p) => p.bedrijf === req.bedrijf.code) };
 }));
 api.post('/wijnen', admin, h((req, res) => { res.status(201); return s.wijnOpslaan(req.body); }));
@@ -92,7 +92,9 @@ api.put('/wijnen/:sku/prijzen/:bedrijf', admin, h((req) => {
 }));
 
 // Voorraad
-api.get('/voorraad', h((req) => s.voorraad({ sku: req.query.sku, locatie: req.query.locatie })));
+// Beheer ziet alle voorraad (optioneel per eigenaar); een bedrijf ziet wat het mag gebruiken: eigen voorraad + die van de inkoper
+api.get('/voorraad', h((req) => s.voorraad({ sku: req.query.sku, locatie: req.query.locatie,
+  ...(req.bedrijf.admin && !req.get('X-Bedrijf') ? { eigenaar: req.query.eigenaar } : { voor_bedrijf: req.bedrijf }) })));
 api.get('/mutaties', h((req) => {
   const lim = Math.min(Number(req.query.limit) || 100, 1000);
   const eigen = req.bedrijf.admin ? '' : 'AND m.bedrijf_id = @bid';
@@ -104,19 +106,22 @@ api.post('/verkoop', h((req, res) => { res.status(201); return s.verkoop(req.bed
 api.post('/reserveringen', h((req, res) => { res.status(201); return s.reserveer(req.bedrijf, req.body); }));
 api.delete('/reserveringen/:referentie', h((req) => s.vrijgeven(req.bedrijf, { referentie: req.params.referentie })));
 api.post('/correcties', admin, h((req, res) => {
-  const { sku, locatie, aantal, type = 'correctie', opmerking } = req.body;
+  const { sku, locatie, aantal, type = 'correctie', opmerking, eigenaar } = req.body;
   if (!['correctie', 'breuk', 'overboeking'].includes(type)) throw new s.Fout(400, 'type moet correctie, breuk of overboeking zijn');
   res.status(201);
-  return s.boek({ sku, locatie, aantal, type, bedrijf_id: req.bedrijf.id, opmerking, bron: 'admin' });
+  return s.boek({ sku, locatie, eigenaar, aantal, type, bedrijf_id: req.bedrijf.id, opmerking, bron: 'admin' });
 }));
 api.post('/overboekingen', admin, h((req, res) => {
-  const { sku, van, naar, aantal } = req.body;
+  const { sku, van, naar, aantal, eigenaar } = req.body;
+  if (van === naar) throw new s.Fout(400, 'Kies twee verschillende locaties');
   res.status(201);
   return db.transaction(() => [
-    s.boek({ sku, locatie: van, aantal: -Math.abs(aantal), type: 'overboeking', bron: 'admin', opmerking: `naar ${naar}` }),
-    s.boek({ sku, locatie: naar, aantal: Math.abs(aantal), type: 'overboeking', bron: 'admin', opmerking: `van ${van}` }),
+    s.boek({ sku, locatie: van, eigenaar, aantal: -Math.abs(aantal), type: 'overboeking', bron: 'admin', opmerking: `naar ${naar}` }),
+    s.boek({ sku, locatie: naar, eigenaar, aantal: Math.abs(aantal), type: 'overboeking', bron: 'admin', opmerking: `van ${van}` }),
   ])();
 }));
+// Eigendom overdragen tussen bedrijven (flessen blijven staan)
+api.post('/overdrachten', admin, h((req, res) => { res.status(201); return s.overdracht(req.body); }));
 
 // Inkoop
 api.get('/inkooporders', admin, h(() => db.prepare('SELECT id FROM inkooporders ORDER BY id DESC').all().map((o) => s.inkooporder(o.id))));

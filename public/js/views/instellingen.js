@@ -67,7 +67,8 @@ export default async function instellingen(el) {
 
     <div class="raster r2">
       <section class="kaart"><div class="kk"><h2>Locaties</h2><button class="knop klein" id="nieuweLoc">+ Locatie</button></div>
-        <ul class="lijstje inhoud">${locaties.map((l) => html`<li><span>${l.naam}</span><span class="klein-tekst">${l.code}</span></li>`)}</ul></section>
+        <ul class="lijstje inhoud">${locaties.map((l) => html`<li><span>${l.naam} <span class="klein-tekst">${l.code}</span></span>
+          <button class="knop klein" data-loc="${l.code}" data-naam="${l.naam}">Hernoemen</button></li>`)}</ul></section>
       <section class="kaart"><div class="kk"><h2>Leveranciers</h2><button class="knop klein" id="nieuweLev">+ Leverancier</button></div>
         <ul class="lijstje inhoud">${leveranciers.length ? leveranciers.map((l) => html`<li><span>${l.naam} <span class="klein-tekst">${[l.land, l.contact, l.email].filter(Boolean).join(' · ')}</span></span>
           <button class="knop klein" data-lev="${l.id}">Bewerken</button></li>`) : html`<li class="sub">Nog geen leveranciers.</li>`}</ul></section>
@@ -112,8 +113,14 @@ export default async function instellingen(el) {
     }
     if (t.dataset.lev) { if (await leverancierModal(leveranciers.find((l) => l.id === Number(t.dataset.lev)))) herlaad(); return; }
     if (t.id === 'nieuweLev') { if (await leverancierModal()) herlaad(); return; }
+    if (t.dataset.loc) {
+      const r = await modal({ titel: 'Locatie hernoemen', inhoud: html`<div class="velden"><label class="vol">Naam<input name="naam" required value="${t.dataset.naam}"></label></div>`,
+        opslaan: (f) => api(`/locaties/${encodeURIComponent(t.dataset.loc)}`, { method: 'PATCH', body: leesForm(f) }) });
+      if (r) { meld('Locatie hernoemd'); herlaad(); }
+      return;
+    }
     if (t.id === 'nieuweLoc') {
-      const r = await modal({ titel: 'Nieuwe locatie', inhoud: html`<div class="velden"><label>Code<input name="code" required placeholder="bv. BEVCO-KELDER"></label><label>Naam<input name="naam" required></label></div>`,
+      const r = await modal({ titel: 'Nieuwe locatie', inhoud: html`<div class="velden"><label>Naam<input name="naam" required placeholder="bv. Kelder Bevco"></label><label>Korte code<input name="code" required placeholder="bv. BEVCO-KELDER"></label></div>`,
         opslaan: (f) => api('/locaties', { method: 'POST', body: leesForm(f) }) });
       if (r) { meld('Locatie toegevoegd'); herlaad(); }
       return;

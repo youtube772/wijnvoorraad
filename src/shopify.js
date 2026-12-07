@@ -38,9 +38,9 @@ function verwerkOrder(topic, order) {
     // Een betaalde order is al verkocht: altijd boeken, ook als de voorraad daardoor negatief wordt.
     // Negatieve voorraad verschijnt dan als signaal in het overzicht (oversell).
     mutaties = s.verkoop(b, { regels: bekend, referentie, bron: 'shopify', negatief_toestaan: true });
-  } else if (topic === 'orders/cancelled' && bekend.length) {
-    mutaties = bekend.map((r, i) => s.boek({ sku: r.sku, aantal: Math.abs(r.aantal), type: 'verkoop', bedrijf_id: b.id, // positieve verkoop = retour, telt mee in doorbelasting
-      referentie, bron: 'shopify', idempotentie_sleutel: `annul:${referentie}:${r.sku}:${i}`, opmerking: 'Shopify-order geannuleerd' }));
+  } else if (topic === 'orders/cancelled') {
+    // precies terugboeken naar de eigenaar en locatie waar de flessen vandaan kwamen (herhaalde webhooks doen niets meer)
+    mutaties = s.terugdraaien(b, { referentie, bron: 'shopify', opmerking: 'Shopify-order geannuleerd' });
   }
   return { referentie, geboekt: mutaties.length, onbekende_producten: onbekend };
 }
@@ -54,7 +54,7 @@ async function syncNaarShopify() {
   const wijnen = db.prepare('SELECT sku, shopify_variant_id FROM wijnen WHERE shopify_variant_id IS NOT NULL AND actief = 1').all();
   const resultaat = [];
   for (const w of wijnen) {
-    const [v] = s.voorraad({ sku: w.sku });
+    const [v] = s.voorraad({ sku: w.sku, voor_bedrijf: bedrijf() });
     const variant = await (await fetch(`${api}/variants/${w.shopify_variant_id}.json`, { headers })).json();
     const itemId = variant?.variant?.inventory_item_id;
     if (!itemId) { resultaat.push({ sku: w.sku, fout: 'variant niet gevonden' }); continue; }

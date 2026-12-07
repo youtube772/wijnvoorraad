@@ -11,6 +11,10 @@ Bevco-app (Claude) ── MCP   /mcp ──────────────�
 ## Hoe het werkt
 
 - **Wijnkaart**: één record per wijn (SKU, producent, regio, druiven, jaargang, EAN, btw-tarief, leverancier, Shopify-variant). Elk bedrijf heeft per wijn een eigen *verkoopprijs* en een *intern tarief*.
+- **Voorraad per locatie en per bedrijf**: elke fles heeft een locatie en een eigenaar. Meestal is dat Vinonair, maar The Beverage Company kan ook eigen voorraad hebben, bijvoorbeeld van vóór dit systeem.
+  - Een bedrijf mag zijn **eigen voorraad** gebruiken en die van **Vinonair**. Bij uitboeken gaat eerst de eigen voorraad op; alleen flessen van Vinonair worden doorbelast.
+  - **Overdragen** maakt flessen van een ander bedrijf zonder dat ze verplaatsen. Een overdracht van Vinonair naar een ander bedrijf wordt doorbelast.
+  - **Beginvoorraad** zet je erin met *Voorraad tellen*: kies de locatie en het bedrijf, en vul de aantallen in.
 - **Voorraad als grootboek**: elke wijziging is een *mutatie*, zoals inkoop, verkoop, reservering, breuk of correctie. Mutaties worden nooit aangepast, alleen toegevoegd. Zo zie je altijd wie wat heeft gedaan, vanuit welke app.
   - *fysiek*: de flessen die er echt staan
   - *gereserveerd*: flessen die beloofd zijn aan een order of event
@@ -59,7 +63,7 @@ Ga naar het adres van de server (lokaal http://localhost:3000) en log in met de 
 |---|---|
 | **Overzicht** | Kerncijfers, wat aandacht nodig heeft (bijbestellen, tekorten, facturen over de vervaldatum, facturen nog niet in de boekhouding), het verbruik per bedrijf en de laatste voorraadbewegingen |
 | **Wijnkaart** | Zoeken en filteren; per wijn alle gegevens, prijzen per bedrijf met marge, voorraad per locatie, inkoophistorie en alle bewegingen. Met **Nieuwe jaargang** kopieer je een wijn met jaargang +1 |
-| **Voorraad** | Overzicht per locatie met waarde. **Uitboeken** (verkoop, proeverij of breuk namens een bedrijf), **Overboeken** tussen locaties, **Correctie / breuk**, en **Voorraad tellen**: vul per wijn het getelde aantal in, de verschillen worden vanzelf geboekt |
+| **Voorraad** | Overzicht per locatie en per bedrijf (eigenaar), met waarde. **+ Locatie** voegt een locatie toe, en met **Overdragen** maak je flessen van een ander bedrijf. **Uitboeken** (verkoop, proeverij of breuk namens een bedrijf), **Overboeken** tussen locaties, **Correctie / breuk**, en **Voorraad tellen**: vul per wijn het getelde aantal in, de verschillen worden vanzelf geboekt |
 | **Inkoop** | Inkooporders met meerdere wijnen; de laatste inkoopprijs wordt voorgesteld. Een (deel)levering boek je in één keer op voorraad |
 | **Facturen** | Nieuwe factuur met live totalen: prijzen uit de prijslijst van het bedrijf, en gegevens van eerdere klanten worden automatisch ingevuld. Vrije regels kunnen ook (bv. bezorgkosten). Je kunt hier ook doorbelasten per maand, de factuur als PDF bekijken, de status bijhouden en naar SnelStart of Twinfield sturen (met voorbeeld). Plus een CSV voor de boekhouder |
 | **Instellingen** | Bedrijfsgegevens voor op de factuur, boekhoudinstellingen, API-sleutels en MCP-links per bedrijf, locaties en leveranciers |

@@ -16,11 +16,11 @@ const tools = [
         LEFT JOIN prijzen p ON p.wijn_id = w.id AND p.bedrijf_id = ?
         WHERE w.actief = 1 AND (w.naam LIKE ? OR w.producent LIKE ? OR w.druiven LIKE ? OR w.land LIKE ? OR w.regio LIKE ?)
           AND (? IS NULL OR w.kleur = ?) ORDER BY w.naam LIMIT 50`).all(b.id, q, q, q, q, q, a.kleur ?? null, a.kleur ?? null);
-      return rijen.map((w) => ({ ...w, beschikbaar: s.voorraad({ sku: w.sku })[0]?.beschikbaar ?? 0 }));
+      return rijen.map((w) => ({ ...w, beschikbaar: s.voorraad({ sku: w.sku, voor_bedrijf: b })[0]?.beschikbaar ?? 0 }));
     } },
-  { name: 'voorraad', description: 'Voorraad per wijn: fysiek, gereserveerd en beschikbaar. Zonder sku: alle wijnen.',
+  { name: 'voorraad', description: 'Voorraad per wijn die dit bedrijf mag gebruiken (eigen voorraad plus die van Vinonair): fysiek, gereserveerd en beschikbaar, met per_eigenaar de verdeling. Zonder sku: alle wijnen.',
     inputSchema: { type: 'object', properties: { sku, locatie: { type: 'string' } } },
-    run: (b, a) => s.voorraad(a) },
+    run: (b, a) => s.voorraad({ sku: a.sku, locatie: a.locatie, voor_bedrijf: b }) },
   { name: 'verkoop_boeken', description: 'Boek flessen af die dit bedrijf heeft verkocht of gebruikt. type: verkoop, proeverij of breuk. Met referentie wordt dubbel boeken voorkomen.',
     inputSchema: { type: 'object', properties: { regels, referentie: { type: 'string' }, type: { type: 'string', enum: ['verkoop', 'proeverij', 'breuk'] },
       reservering_vrijgeven: { type: 'boolean' } }, required: ['regels'] },
@@ -44,7 +44,7 @@ async function handle(bedrijf, msg) {
   if (method === 'initialize') {
     return ok({ protocolVersion: params?.protocolVersion || '2025-06-18', capabilities: { tools: {} },
       serverInfo: { name: 'wijnvoorraad', version: '0.1.0' },
-      instructions: `Centrale wijnvoorraad. Je handelt namens ${bedrijf.naam}. Beschikbaar = fysiek minus gereserveerd.` });
+      instructions: `Centrale wijnvoorraad. Je handelt namens ${bedrijf.naam}. Beschikbaar = fysiek minus gereserveerd. Bij uitboeken gaat eerst de eigen voorraad van ${bedrijf.naam} op, daarna die van de inkoper (Vinonair, wordt doorbelast).` });
   }
   if (method === 'notifications/initialized' || method?.startsWith('notifications/')) return null;
   if (method === 'ping') return ok({});

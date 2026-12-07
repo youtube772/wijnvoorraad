@@ -64,7 +64,8 @@ CREATE TABLE IF NOT EXISTS inkooporders (
   leverancier_id INTEGER NOT NULL REFERENCES leveranciers(id),
   referentie TEXT, besteldatum TEXT, status TEXT NOT NULL DEFAULT 'besteld'
     CHECK (status IN ('concept','besteld','deels_ontvangen','ontvangen')),
-  opmerking TEXT
+  opmerking TEXT,
+  eigenaar_id INTEGER REFERENCES bedrijven(id)   -- voor welk bedrijf (standaard de inkoper)
 );
 CREATE TABLE IF NOT EXISTS inkoopregels (
   id INTEGER PRIMARY KEY,
@@ -81,7 +82,8 @@ CREATE TABLE IF NOT EXISTS mutaties (
   wijn_id INTEGER NOT NULL REFERENCES wijnen(id),
   locatie_id INTEGER NOT NULL REFERENCES locaties(id),
   aantal INTEGER NOT NULL,              -- + is erbij, - is eraf
-  type TEXT NOT NULL CHECK (type IN ('inkoop','verkoop','reservering','vrijgave','correctie','breuk','proeverij','overboeking')),
+  type TEXT NOT NULL CHECK (type IN ('inkoop','verkoop','reservering','vrijgave','correctie','breuk','proeverij','overboeking','overdracht')),
+  eigenaar_id INTEGER REFERENCES bedrijven(id), -- van welk bedrijf de flessen zijn
   bedrijf_id INTEGER REFERENCES bedrijven(id),  -- welk bedrijf veroorzaakte de mutatie
   kostprijs REAL,                       -- per fles, voor waardering en marge
   referentie TEXT,                      -- ordernummer, factuurnummer, etc.
@@ -138,5 +140,40 @@ const kolom = (tabel, naam, def) => {
 kolom('bedrijven', 'boekhouding', "TEXT CHECK (boekhouding IN ('snelstart','twinfield'))");
 kolom('bedrijven', 'boekhoud_config', "TEXT NOT NULL DEFAULT '{}'");
 kolom('facturen', 'klant_code', 'TEXT');
+kolom('inkooporders', 'eigenaar_id', 'INTEGER REFERENCES bedrijven(id)');
+
+// Voorraad per bedrijf (eigenaar) en het mutatietype 'overdracht'. SQLite kan een CHECK niet wijzigen,
+// dus de tabel wordt eenmalig opnieuw opgebouwd. Bestaande voorraad wordt eigendom van de inkoper.
+if (!db.prepare('PRAGMA table_info(mutaties)').all().some((c) => c.name === 'eigenaar_id')) {
+  db.pragma('foreign_keys = OFF');
+  db.transaction(() => {
+    db.exec(`
+      CREATE TABLE mutaties_nieuw (
+        id INTEGER PRIMARY KEY,
+        tijd TEXT NOT NULL DEFAULT (datetime('now')),
+        wijn_id INTEGER NOT NULL REFERENCES wijnen(id),
+        locatie_id INTEGER NOT NULL REFERENCES locaties(id),
+        aantal INTEGER NOT NULL,
+        type TEXT NOT NULL CHECK (type IN ('inkoop','verkoop','reservering','vrijgave','correctie','breuk','proeverij','overboeking','overdracht')),
+        eigenaar_id INTEGER REFERENCES bedrijven(id),
+        bedrijf_id INTEGER REFERENCES bedrijven(id),
+        kostprijs REAL, referentie TEXT, bron TEXT,
+        idempotentie_sleutel TEXT UNIQUE, opmerking TEXT,
+        intercompany_factuur_id INTEGER REFERENCES facturen(id)
+      );
+      INSERT INTO mutaties_nieuw (id, tijd, wijn_id, locatie_id, aantal, type, eigenaar_id, bedrijf_id, kostprijs, referentie, bron,
+          idempotentie_sleutel, opmerking, intercompany_factuur_id)
+        SELECT id, tijd, wijn_id, locatie_id, aantal, type,
+          (SELECT id FROM bedrijven WHERE is_inkoopentiteit = 1 ORDER BY id LIMIT 1),
+          bedrijf_id, kostprijs, referentie, bron, idempotentie_sleutel, opmerking, intercompany_factuur_id FROM mutaties;
+      DROP TABLE mutaties;
+      ALTER TABLE mutaties_nieuw RENAME TO mutaties;
+      CREATE INDEX idx_mut_wijn ON mutaties(wijn_id, locatie_id);
+    `);
+  })();
+  db.pragma('foreign_keys = ON');
+}
+db.exec('CREATE INDEX IF NOT EXISTS idx_mut_eigenaar ON mutaties(wijn_id, locatie_id, eigenaar_id)');
+db.exec('CREATE INDEX IF NOT EXISTS idx_mut_ref ON mutaties(referentie)');
 
 module.exports = db;

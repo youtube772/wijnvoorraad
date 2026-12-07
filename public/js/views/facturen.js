@@ -124,7 +124,7 @@ export async function nieuw(el) {
         <label>Betaaltermijn<select name="betaaltermijn">${[14, 30, 7, 0].map((d) => html`<option value="${d}">${d ? d + ' dagen' : 'direct'}</option>`)}</select></label>
         <label>Referentie <small>(bv. ordernummer klant)</small><input name="referentie"></label>
         <label class="check" style="align-self:end"><input type="checkbox" name="voorraad_afboeken" checked> Wijnen van voorraad afboeken</label>
-        <label>Van locatie<select name="locatie">${locaties.map((l) => html`<option value="${l.code}">${l.naam}</option>`)}</select></label>
+        <label>Van locatie<select name="locatie"><option value="">Automatisch (eerst eigen voorraad)</option>${locaties.map((l) => html`<option value="${l.code}">${l.naam}</option>`)}</select></label>
       </div></div>
       <div class="formvoet"><a class="knop" href="#facturen">Annuleren</a><button class="knop primair">Factuur maken</button></div></form>`);
 

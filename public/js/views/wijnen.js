@@ -125,9 +125,10 @@ export async function detail(el, sku) {
         ${admin ? html`<div class="inhoud" style="padding-top:0"><p class="klein-tekst">Intern tarief = wat Vinonair het bedrijf doorbelast. Leeg = kostprijs.</p>
           <button class="knop primair">Prijzen opslaan</button></div>` : ''}</form></section>
 
-      <section class="kaart"><div class="kk"><h2>Voorraad per locatie</h2></div>
-        <div class="tabel"><table><thead><tr><th>Locatie</th><th class="r">Fysiek</th><th class="r">Beschikbaar</th></tr></thead><tbody>
-        ${w.per_locatie.map((l) => html`<tr><td>${l.naam}</td><td class="r">${getal(l.fysiek)}</td><td class="r">${getal(l.beschikbaar)}</td></tr>`)}
+      <section class="kaart"><div class="kk"><h2>Voorraad per locatie en bedrijf</h2></div>
+        <div class="tabel"><table><thead><tr><th>Locatie</th><th>Van</th><th class="r">Fysiek</th><th class="r">Beschikbaar</th></tr></thead><tbody>
+        ${w.per_locatie.length ? w.per_locatie.map((l) => html`<tr><td>${l.locatie}</td><td>${l.eigenaar_naam || '—'}</td><td class="r">${getal(l.fysiek)}</td><td class="r">${getal(l.beschikbaar)}</td></tr>`)
+          : html`<tr><td colspan="4" class="leeg">Geen voorraad.</td></tr>`}
         </tbody></table></div>
         ${admin && w.inkopen.length ? html`<div class="kk" style="border-top:1px solid var(--line)"><h2>Inkoophistorie</h2></div>
           <div class="tabel"><table><tbody>${w.inkopen.map((i) => html`<tr class="klik" data-href="#inkooporder/${i.id}"><td class="nw">${datum(i.besteldatum)}</td><td>${i.leverancier}</td>

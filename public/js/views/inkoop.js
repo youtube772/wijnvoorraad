@@ -11,16 +11,16 @@ export async function lijst(el) {
       <div class="acties"><button class="knop" id="lev">Leverancier toevoegen</button><a class="knop primair" href="#inkoop-nieuw">+ Inkooporder</a></div></div>
     <div class="zoekbalk"><select id="filter" aria-label="Filter">
       <option value="open" ${filter === 'open' ? 'selected' : ''}>Nog te ontvangen</option><option value="alle" ${filter === 'alle' ? 'selected' : ''}>Alle orders</option></select></div>
-    <section class="kaart tabel"><table><thead><tr><th>#</th><th>Leverancier</th><th>Referentie</th><th>Besteld</th><th>Wijnen</th><th>Ontvangen</th><th class="r">Totaal</th><th>Status</th></tr></thead><tbody>
+    <section class="kaart tabel"><table><thead><tr><th>#</th><th>Leverancier</th><th>Voor</th><th>Referentie</th><th>Besteld</th><th>Wijnen</th><th>Ontvangen</th><th class="r">Totaal</th><th>Status</th></tr></thead><tbody>
     ${(() => {
       const zicht = orders.filter((o) => filter === 'alle' || o.status !== 'ontvangen');
       return zicht.length ? zicht.map((o) => {
         const tot = o.regels.reduce((n, r) => n + r.aantal, 0), ont = o.regels.reduce((n, r) => n + r.ontvangen, 0);
-        return html`<tr class="klik" data-href="#inkooporder/${o.id}"><td>${o.id}</td><td>${o.leverancier}</td><td>${o.referentie || '—'}</td><td class="nw">${datum(o.besteldatum)}</td>
+        return html`<tr class="klik" data-href="#inkooporder/${o.id}"><td>${o.id}</td><td>${o.leverancier}</td><td>${o.eigenaar_naam || '—'}</td><td>${o.referentie || '—'}</td><td class="nw">${datum(o.besteldatum)}</td>
           <td class="klein-tekst">${o.regels.map((r) => r.naam).join(', ')}</td>
           <td style="min-width:120px"><div class="balk" title="${ont} van ${tot}"><i style="width:${Math.round((ont / Math.max(1, tot)) * 100)}%"></i></div><span class="klein-tekst">${getal(ont)} / ${getal(tot)}</span></td>
           <td class="r">${eur(o.totaal)}</td><td><span class="${STATUS[o.status][0]}">${STATUS[o.status][1]}</span></td></tr>`;
-      }) : html`<tr><td colspan="8" class="leeg">Geen orders. <a href="#inkoop-nieuw">Nieuwe inkooporder</a></td></tr>`;
+      }) : html`<tr><td colspan="9" class="leeg">Geen orders. <a href="#inkoop-nieuw">Nieuwe inkooporder</a></td></tr>`;
     })()}</tbody></table></section>`);
   $('#filter', el).onchange = (e) => { sessionStorage.setItem('wvinkfilter', e.target.value); herlaad(); };
   el.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-href]'); if (tr) location.hash = tr.dataset.href; });
@@ -39,7 +39,7 @@ export function leverancierModal(l = {}) {
 }
 
 export async function nieuw(el, sku) {
-  const [wijnen, leveranciers] = await Promise.all([gegevens('/wijnen', true), gegevens('/leveranciers', true)]);
+  const [wijnen, leveranciers, bedrijven] = await Promise.all([gegevens('/wijnen', true), gegevens('/leveranciers', true), gegevens('/bedrijven')]);
   const voorWijn = sku && wijnen.find((w) => w.sku === sku);
   // Laatste inkoopprijs per wijn als voorstel
   const laatstePrijs = new Map();
@@ -58,6 +58,7 @@ export async function nieuw(el, sku) {
         <label>Leverancier *<span style="display:flex;gap:6px"><select name="leverancier_id" required>
           ${leveranciers.map((l) => html`<option value="${l.id}" ${voorWijn?.leverancier_id === l.id ? 'selected' : ''}>${l.naam}</option>`)}</select>
           <button type="button" class="knop" id="nieuweLev" title="Nieuwe leverancier">+</button></span></label>
+        <label>Voor bedrijf <small>(eigenaar van de flessen)</small><select name="eigenaar">${bedrijven.map((b) => html`<option value="${b.code}" ${b.is_inkoopentiteit ? 'selected' : ''}>${b.naam}</option>`)}</select></label>
         <label>Referentie / ordernummer<input name="referentie"></label>
         <label>Besteldatum<input name="besteldatum" type="date" value="${vandaag()}"></label>
         <label class="vol">Opmerking<input name="opmerking"></label>
@@ -100,7 +101,7 @@ export async function nieuw(el, sku) {
     const onbekend = lijst.find((r) => !wijnen.some((w) => w.sku === r.sku));
     if (onbekend) return meld(`Onbekende wijn: "${onbekend.sku}". Kies uit de lijst of voeg de wijn eerst toe.`, true);
     bezig(e.submitter, async () => {
-      const o = await api('/inkooporders', { method: 'POST', body: { leverancier_id: Number(d.leverancier_id), referentie: d.referentie,
+      const o = await api('/inkooporders', { method: 'POST', body: { leverancier_id: Number(d.leverancier_id), eigenaar: d.eigenaar, referentie: d.referentie,
         besteldatum: d.besteldatum, opmerking: d.opmerking, regels: lijst } });
       meld(`Inkooporder ${o.id} aangemaakt`); ga(`inkooporder/${o.id}`);
     });
@@ -112,7 +113,7 @@ export async function detail(el, id) {
   const open = o.status !== 'ontvangen';
   zet(el, html`
     <div class="kruimel"><a href="#inkoop">Inkoop</a> › Order ${o.id}</div>
-    <div class="kop"><div><h1>Inkooporder ${o.id}</h1><p class="sub">${o.leverancier} · besteld ${datum(o.besteldatum)}${o.referentie ? ' · ' + o.referentie : ''}</p></div>
+    <div class="kop"><div><h1>Inkooporder ${o.id}</h1><p class="sub">${o.leverancier} · voor ${o.eigenaar_naam || '—'} · besteld ${datum(o.besteldatum)}${o.referentie ? ' · ' + o.referentie : ''}</p></div>
       <span class="${STATUS[o.status][0]}" style="font-size:14px">${STATUS[o.status][1]}</span></div>
     ${o.opmerking ? html`<p class="kaart inhoud">${o.opmerking}</p>` : ''}
     <form id="f" class="kaart">
