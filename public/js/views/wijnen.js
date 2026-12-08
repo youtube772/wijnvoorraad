@@ -1,7 +1,7 @@
 // Wijnkaart: zoeken, wijn bekijken en bewerken, prijzen per bedrijf, nieuwe wijn of jaargang.
 import { CATEGORIEEN, BESCHERMD, SUIKERGEHALTE, AFSLUITINGEN, ALLERGENEN, KEURMERKEN, VOEDING, lijst as splits, energieSchatting, ontbrekend } from '../productinfo.js';
 import { html, zet, $, $$, api, gegevens, sessie, eur, getal, tijd, datum, wijnNaam, leesForm, bezig, meld, ga, herlaad, modal,
-  KLEUREN, TYPE_LABEL, raw } from '../lib.js';
+  KLEUREN, TYPE_LABEL } from '../lib.js';
 
 export async function lijst(el) {
   const wijnen = await api('/wijnen');
@@ -102,6 +102,8 @@ async function wijnForm(w = {}) {
       <label class="vol">Omschrijving<textarea name="omschrijving">${v('omschrijving')}</textarea></label>
       <label>Smaakprofiel<input name="smaakprofiel" value="${v('smaakprofiel')}"></label>
       <label>Past bij<input name="spijs" value="${v('spijs')}"></label>
+      ${sessie.ik.admin ? html`<label class="vol">Bronnen <small>(waar de gegevens vandaan komen, één link per regel; Claude vult dit aan)</small><textarea name="bronnen" rows="2">${v('bronnen')}</textarea></label>
+        ${w.bronnen ? html`<p class="vol klein-tekst" style="margin:0">${w.bronnen.split('\n').filter((u) => /^https?:\/\//.test(u)).map((u, i) => html`${i ? ' · ' : ''}<a href="${u}" target="_blank" rel="noopener noreferrer">${new URL(u).hostname}</a>`)}</p>` : ''}` : ''}
     </div></div>
     <datalist id="landen">${['Frankrijk', 'Italië', 'Spanje', 'Portugal', 'Duitsland', 'Oostenrijk', 'Zuid-Afrika', 'Chili', 'Argentinië', 'Australië', 'Nieuw-Zeeland', 'Verenigde Staten'].map((l) => html`<option value="${l}">`)}</datalist>`;
 }
@@ -129,53 +131,6 @@ function productInfo(w) {
     ${rij('Afsluiting', w.afsluiting)}${rij('Rijping', w.rijping)}${rij('Serveren', w.serveertemperatuur)}${rij('Bewaren', w.bewaarpotentieel)}
     ${rij('Bottelaar', w.bottelaar)}${rij('Importeur', w.importeur)}${rij('E-label', w.e_label_url)}
   </tbody></table></div>`;
-}
-
-// ---------- Aanvullen met Claude ----------
-const CLAUDE_ICOON = raw('<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8"/></svg>');
-const VELDNAAM = { vw_energie_kj: 'energie (kJ)', vw_energie_kcal: 'energie (kcal)', vw_vet: 'vet', vw_verzadigd: 'verzadigd vet', vw_koolhydraten: 'koolhydraten',
-  vw_suikers: 'suikers', vw_eiwit: 'eiwit', vw_zout: 'zout', e_label_url: 'e-label', bio_controlecode: 'bio-controlecode', ingredienten: 'ingrediënten' };
-const veldNaam = (k) => VELDNAAM[k] || k.replace(/_/g, ' ');
-
-// Claude zoekt de wijn op en vult lege velden in het formulier; er wordt pas opgeslagen als jij op Opslaan klikt
-function claudeKnop(form, knop, paneel) {
-  const zetVeld = (k, v) => {
-    if (k === 'allergenen' || k === 'keurmerken') {
-      const pre = k === 'allergenen' ? 'al_' : 'km_';
-      let nieuw = false;
-      for (const x of String(v).split(',')) { const cb = form[pre + x]; if (cb && !cb.checked) { cb.checked = true; cb.closest('label').classList.add('door-claude'); nieuw = true; } }
-      return nieuw;
-    }
-    const f = form[k]; if (!f) return false;
-    f.value = v; f.classList.add('door-claude'); return true;
-  };
-  form.addEventListener('input', (e) => e.target.classList?.remove('door-claude'));
-  knop.onclick = () => bezig(knop, async () => {
-    const huidig = naarGetallen(leesForm(form));
-    zet(paneel, html`<div class="melding claude-paneel"><b>Claude zoekt de wijn op…</b> Dit duurt meestal een halve tot twee minuten.</div>`);
-    let r;
-    try { r = await api('/aanvullen', { method: 'POST', body: { wijn: huidig } }); }
-    catch (e) { zet(paneel, html`<div class="melding let"><b>Aanvullen lukte niet.</b> ${e.message}</div>`); return; }
-    const ingevuld = [], anders = [];
-    for (const [k, v] of Object.entries(r.voorstel)) {
-      const nu = huidig[k];
-      const leeg = nu == null || nu === '' || k === 'allergenen' || k === 'keurmerken'; // vinkjes worden alleen aangezet, nooit uit
-      if (leeg) { if (zetVeld(k, v)) ingevuld.push(k); } else if (String(nu) !== String(v)) anders.push([k, nu, v]);
-    }
-    zet(paneel, html`<div class="melding claude-paneel">
-      <p><b>${r.gevonden ? `Claude heeft ${ingevuld.length} ${ingevuld.length === 1 ? 'veld' : 'velden'} ingevuld` : 'Claude kon deze wijn niet met zekerheid vinden'}.</b>
-        ${ingevuld.length ? 'Ze zijn geel gemarkeerd. Controleer ze en klik daarna op opslaan.' : ''}</p>
-      ${ingevuld.length ? html`<p class="klein-tekst">Ingevuld: ${ingevuld.map(veldNaam).join(', ')}</p>` : ''}
-      ${anders.length ? html`<div class="klein-tekst"><b>Wijkt af van wat er al staat</b> (niet overgenomen):<ul class="afwijkend">${anders.map(([k, nu, v]) => html`<li>
-        ${veldNaam(k)}: <s>${nu}</s> → ${v} <button type="button" class="link" data-neem="${k}">overnemen</button></li>`)}</ul></div>` : ''}
-      ${r.toelichting ? html`<p class="klein-tekst">${r.toelichting}</p>` : ''}
-      ${r.bronnen.length ? html`<p class="klein-tekst">Bronnen: ${r.bronnen.map((b, i) => html`${i ? ' · ' : ''}<a href="${b.url}" target="_blank" rel="noopener noreferrer">${b.titel || b.url}</a>`)}</p>` : ''}
-    </div>`);
-    paneel.onclick = (e) => {
-      const k = e.target.dataset?.neem; if (!k) return;
-      zetVeld(k, r.voorstel[k]); e.target.replaceWith(document.createTextNode('✓ overgenomen'));
-    };
-  });
 }
 
 // Voedingswaarde schatten uit alcohol en restsuiker; lege velden worden gevuld, ingevulde blijven staan
@@ -219,12 +174,10 @@ export async function nieuw(el, vanSku) {
   }
   zet(el, html`
     <div class="kruimel"><a href="#wijnen">Wijnkaart</a> ›</div>
-    <div class="kop"><div><h1>${vanSku ? 'Nieuwe jaargang' : 'Nieuwe wijn'}</h1>${vanSku ? html`<p class="sub">Gegevens overgenomen van ${vanSku}</p>` : ''}</div>
-      <div class="acties"><button type="button" class="knop claude-knop" id="claude">${CLAUDE_ICOON} Aanvullen met Claude</button></div></div>
-    <div id="claude-uitkomst"></div>
+    <div class="kop"><div><h1>${vanSku ? 'Nieuwe jaargang' : 'Nieuwe wijn'}</h1>${vanSku ? html`<p class="sub">Gegevens overgenomen van ${vanSku}</p>` : ''}</div></div>
     <form class="kaart inhoud" id="f">${await wijnForm(basis)}
       <div class="formvoet"><a class="knop" href="#wijnen">Annuleren</a><button class="knop primair">Wijn opslaan</button></div></form>`);
-  skuVoorstel($('#f', el)); schatKnop($('#f', el)); claudeKnop($('#f', el), $('#claude', el), $('#claude-uitkomst', el));
+  skuVoorstel($('#f', el)); schatKnop($('#f', el));
   $('#f', el).addEventListener('submit', (e) => {
     e.preventDefault();
     bezig(e.submitter, async () => {
@@ -280,8 +233,7 @@ export async function detail(el, sku) {
       </section>
     </div>
 
-    ${admin ? html`<section class="kaart" style="margin-top:16px"><div class="kk" id="gegevens-kop"><h2>Wijngegevens</h2>
-      <button type="button" class="knop klein claude-knop" id="claude">${CLAUDE_ICOON} Aanvullen met Claude</button></div><div id="claude-uitkomst"></div>
+    ${admin ? html`<section class="kaart" style="margin-top:16px"><div class="kk" id="gegevens-kop"><h2>Wijngegevens</h2></div>
       <form class="inhoud" id="gegevens">${await wijnForm(w)}<div class="formvoet"><button class="knop primair">Wijzigingen opslaan</button></div></form></section>`
     : html`<section class="kaart inhoud" style="margin-top:16px"><p>${w.omschrijving || ''}</p><p class="klein-tekst">${[w.druiven, w.alcohol && w.alcohol + '%', w.inhoud_cl && w.inhoud_cl + ' cl', w.ean && 'EAN ' + w.ean].filter(Boolean).join(' · ')}</p>
       ${productInfo(w)}</section>`}
@@ -307,7 +259,7 @@ export async function detail(el, sku) {
       meld('Prijzen opgeslagen'); herlaad();
     });
   });
-  if ($('#gegevens', el)) { schatKnop($('#gegevens', el)); claudeKnop($('#gegevens', el), $('#claude', el), $('#claude-uitkomst', el)); }
+  if ($('#gegevens', el)) schatKnop($('#gegevens', el));
   $('#gegevens', el)?.addEventListener('submit', (e) => {
     e.preventDefault();
     bezig(e.submitter, async () => {

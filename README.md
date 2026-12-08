@@ -75,8 +75,6 @@ Ga naar het adres van de server (lokaal http://localhost:3000) en log in met de 
 
 **Events en voorraad.** Een event via Bevco gebruikt eerst de eigen flessen van Bevco en daarna die van Vinonair, net als elke andere verkoop. Wat van Vinonair op gaat of breekt, komt vanzelf in de maandelijkse doorbelasting. Flessen die bij een event staan tellen als fysiek, maar niet als beschikbaar: de webshop verkoopt ze dus niet, en verkopen zonder gekozen locatie boeken ze nooit af. Plan je een event met meer flessen dan er zijn, dan zie je het tekort bij het event en op het overzicht.
 
-**Aanvullen met Claude.** Bij een nieuwe of bestaande wijn zoekt de knop **Aanvullen met Claude** de wijn op internet op (bij voorkeur bij de producent, technische fiches en e-labels) en vult lege velden in het formulier in, geel gemarkeerd, met de bronnen erbij. Waarden die afwijken van wat er al staat, worden niet overschreven maar apart getoond om over te nemen. Er wordt pas iets opgeslagen als jij op opslaan klikt. Nodig: `ANTHROPIC_API_KEY` (zie DEPLOY.md).
-
 **Kostprijs.** Per wijn rekent het systeem een gewogen gemiddelde kostprijs uit. Flessen uit inkooporders tellen mee tegen hun inkoopprijs. Flessen die er zonder inkooporder bij kwamen (een telling of correctie, zoals je beginvoorraad) tellen mee tegen de **inkoopprijs** die je bij de wijn invult. De kostprijs bepaalt de marge, de voorraadwaarde en het interne tarief als je dat leeg laat. De inkoopprijs zien alleen beheerders: andere bedrijven en apps krijgen hem niet te zien.
 
 De app werkt ook op telefoon en tablet. Er is geen bouwstap: alles staat in `public/` (losse JavaScript-modules).
@@ -119,6 +117,19 @@ Een Claude-artifact mag geen externe API aanroepen, maar kan wel een *connector*
 3. Je kunt het ook gewoon in een chat met Claude gebruiken, bijvoorbeeld: "Hoeveel Rioja hebben we nog en reserveer er 24 voor het event van vrijdag."
 
 De sleutel staat in de URL, omdat een connector zonder OAuth geen headers meestuurt. Deel die URL dus niet. Gebruik voor productie bij voorkeur een aparte sleutel per app.
+
+### Wijngegevens aanvullen met de Claude-app (beheer)
+Laat Claude in de Claude-app ontbrekende productinformatie opzoeken en invullen: allergenen, afsluiting, voedingswaarden, keurmerken, herkomst en de rest. Hiervoor is er een aparte beheer-connector met een eigen link (`/mcp/wvc_…`).
+
+1. Ga in de webapp naar **Instellingen → Claude-app** en klik op **Link maken**. Alleen de beheerder kan dit.
+2. Ga in claude.ai naar Instellingen → Connectors → Custom connector toevoegen en plak de link.
+3. Zet in een chat de connector en *zoeken op het web* aan, en vraag bijvoorbeeld: "Vul de ontbrekende wettelijke informatie van alle wijnen aan."
+
+Claude krijgt daarbij drie extra tools: `wijnen_onvolledig`, `wijn_gegevens` en `wijn_aanvullen`.
+- Standaard vult Claude alleen lege velden. Alles wordt eerst door de server gecontroleerd: keuzelijsten, getallen en links.
+- De bronnen die Claude gebruikt, komen bij de wijn te staan onder **Bronnen**, zodat je ze kunt nalopen.
+- Inkoopprijzen ziet Claude niet.
+- De link werkt alleen voor MCP en niet voor de REST-API. Met **Link intrekken** of **Nieuwe link** maak je de oude link direct ongeldig.
 
 ### Eventvoorraad (drank, glaswerk en materiaal)
 In de map [`eventvoorraad/`](eventvoorraad/README.md) staat een tweede app voor alles wat geen wijn is. Daarmee doe je de voorraad op meerdere locaties, reserveringen per event, terugtellen na afloop en exports naar Excel. Wijnen op een event worden via de REST-API automatisch hier gereserveerd (referentie `EVT-…`). Na het terugtellen wordt het verbruik hier afgeboekt als verkoop of proeverij, plus breuk, en de rest vrijgegeven. Telt de eventvoorraad een locatie die aan een locatie hier gekoppeld is, dan gaan de getelde wijnen naar `POST /api/tellingen` met `alle_eigenaren: true`. Het getelde aantal is dan alles wat er staat, van elk bedrijf samen; het verschil wordt geboekt op de inkoper. Geef de eventvoorraad bij voorkeur de beheersleutel (`WIJN_API_KEY`), dan kies je per event het bedrijf.

@@ -151,6 +151,9 @@ for (const [naam, def] of [
   ['vw_koolhydraten', 'REAL'], ['vw_suikers', 'REAL'], ['vw_eiwit', 'REAL'], ['vw_zout', 'REAL'],
   ['keurmerken', 'TEXT'], ['bio_controlecode', 'TEXT'], ['rijping', 'TEXT'], ['serveertemperatuur', 'TEXT'], ['bewaarpotentieel', 'TEXT'],
 ]) kolom('wijnen', naam, def);
+kolom('wijnen', 'bronnen', 'TEXT'); // waar de productgegevens vandaan komen (links), bv. ingevuld door Claude
+// Losse instellingen, bv. de intrekbare beheerlink voor de Claude-app
+db.exec('CREATE TABLE IF NOT EXISTS instellingen (sleutel TEXT PRIMARY KEY, waarde TEXT)');
 
 // Voorraad per bedrijf (eigenaar) en het mutatietype 'overdracht'. SQLite kan een CHECK niet wijzigen,
 // dus de tabel wordt eenmalig opnieuw opgebouwd. Bestaande voorraad wordt eigendom van de inkoper.

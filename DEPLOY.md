@@ -66,6 +66,11 @@ Je kunt deze stappen los van elkaar doen, wanneer het jou uitkomt. Na elke nieuw
 2. Ga in claude.ai naar **Instellingen → Connectors → Add custom connector** en plak de link.
 3. De Bevco-app (en Claude in een chat) kan nu voorraad opvragen, reserveren, verkopen boeken en facturen maken.
 
+### Claude-app: wijngegevens laten aanvullen
+1. Klik in de webapp onder **Instellingen → Claude-app** op **Link maken**, daarna op **Kopieer**.
+2. Voeg de link in claude.ai toe als custom connector, net als hierboven.
+3. Zet in een chat de connector en *zoeken op het web* aan, en vraag: "Vul de ontbrekende wettelijke informatie van alle wijnen aan."
+
 ### Shopify (Vinonair)
 1. Vul bij elke wijn de **Shopify variant-id** in, of gebruik in Shopify dezelfde SKU.
 2. Ga in Shopify naar **Instellingen → Meldingen → Webhooks** en maak er twee aan:
@@ -80,19 +85,6 @@ Je kunt deze stappen los van elkaar doen, wanneer het jou uitkomt. Na elke nieuw
 | `SHOPIFY_TOKEN` | het Admin API-token van de custom app |
 | `SHOPIFY_LOCATION_ID` | de id van de Shopify-locatie |
 | `SHOPIFY_SYNC_MINUTEN` | `10` (elke 10 minuten bijwerken) |
-
-### Aanvullen met Claude (wijngegevens opzoeken)
-
-De knop **Aanvullen met Claude** bij een wijn zoekt de gegevens op internet op en vult lege velden in. Daarvoor is een API-sleutel van Anthropic nodig:
-
-1. Log in op [platform.claude.com](https://platform.claude.com) (een apart account naast claude.ai), zet bij **Billing** wat tegoed klaar en maak bij **API keys** een sleutel aan.
-2. Zet in Railway bij **Variables**:
-
-| Naam | Waarde |
-|---|---|
-| `ANTHROPIC_API_KEY` | de sleutel (begint met `sk-ant-`) |
-
-Elke keer aanvullen kost enkele tientallen centen (Claude Opus 5.5 plus een paar zoekopdrachten). Zonder sleutel werkt de rest van de app gewoon; de knop meldt dan dat hij nog niet is ingesteld.
 
 ### Boekhouding
 | Naam | Waar haal je het |

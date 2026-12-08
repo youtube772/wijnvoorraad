@@ -159,6 +159,16 @@ module.exports = function appRoutes(api, { admin, h, veilig }) {
     res.status(201);
     return veilig(bedrijf(code));
   }));
+  // Beheerlink voor de Claude-app: maken, opvragen en intrekken
+  const beheerSleutel = () => db.prepare("SELECT waarde FROM instellingen WHERE sleutel = 'beheer_mcp'").get()?.waarde || null;
+  api.get('/beheer-mcp', admin, h(() => ({ sleutel: beheerSleutel() })));
+  api.post('/beheer-mcp', admin, h(() => {
+    const sleutel = 'wvc_' + crypto.randomBytes(24).toString('hex');
+    db.prepare("INSERT INTO instellingen (sleutel, waarde) VALUES ('beheer_mcp', ?) ON CONFLICT(sleutel) DO UPDATE SET waarde = excluded.waarde").run(sleutel);
+    return { sleutel };
+  }));
+  api.delete('/beheer-mcp', admin, h(() => { db.prepare("DELETE FROM instellingen WHERE sleutel = 'beheer_mcp'").run(); return { sleutel: null }; }));
+
   api.get('/bedrijven/:code/sleutel', admin, h((req) => ({ api_key: bedrijf(req.params.code).api_key })));
   api.post('/bedrijven/:code/sleutel', admin, h((req) => {
     const b = bedrijf(req.params.code);

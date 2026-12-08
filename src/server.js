@@ -169,7 +169,6 @@ api.post('/intercompany', admin, h((req, res) => { res.status(201); return s.int
 
 require('./app-routes')(api, { admin, h, veilig });
 require('./events').routes(api, { h });
-require('./aanvullen').routes(api, { admin, h });
 
 // Boekhouding (SnelStart voor Vinonair, Twinfield voor The Beverage Company)
 api.get('/bedrijven/:code/boekhouding', admin, h((req) => {
@@ -230,8 +229,17 @@ api.post('/shopify/sync', admin, async (req, res) => { try { res.json(await shop
 app.use('/api', api);
 
 // MCP voor Claude / de Bevco-app. De sleutel staat in het pad, omdat claude.ai-connectors zonder OAuth geen headers meesturen.
+// Naast de bedrijfssleutels is er een aparte, intrekbare beheerlink voor de Claude-app (Instellingen → Claude-app).
+// Die geeft via MCP beheerrechten, maar werkt niet als sleutel voor de REST-API of de webapp.
+function mcpBeheerder(sleutel) {
+  const b = db.prepare("SELECT waarde FROM instellingen WHERE sleutel = 'beheer_mcp'").get();
+  if (!b?.waarde || !sleutel || sleutel.length !== b.waarde.length
+    || !require('crypto').timingSafeEqual(Buffer.from(sleutel), Buffer.from(b.waarde))) return null;
+  const ink = db.prepare('SELECT * FROM bedrijven WHERE is_inkoopentiteit = 1').get();
+  return { ...ink, admin: true, via: 'claude-app' };
+}
 app.post('/mcp/:sleutel', async (req, res) => {
-  const b = bedrijfVoorSleutel(req.params.sleutel);
+  const b = mcpBeheerder(req.params.sleutel) || bedrijfVoorSleutel(req.params.sleutel);
   if (!b) return res.status(401).json({ jsonrpc: '2.0', id: null, error: { code: -32001, message: 'Ongeldige sleutel' } });
   const berichten = Array.isArray(req.body) ? req.body : [req.body];
   const antwoorden = (await Promise.all(berichten.map((m) => mcp.handle(b, m)))).filter(Boolean);

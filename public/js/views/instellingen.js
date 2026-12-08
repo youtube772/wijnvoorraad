@@ -14,6 +14,7 @@ export default async function instellingen(el) {
   const [bedrijven, locaties, leveranciers] = await Promise.all([api('/bedrijven'), api('/locaties'), api('/leveranciers')]);
   const boekhoud = Object.fromEntries(await Promise.all(bedrijven.map(async (b) => [b.code, await api(`/bedrijven/${b.code}/boekhouding`)])));
   const basis = location.origin;
+  const beheerMcp = (await api('/beheer-mcp')).sleutel;
 
   zet(el, html`
     <div class="kop"><div><h1>Instellingen</h1><p class="sub">Bedrijfsgegevens staan op elke factuur. Controleer ze voordat je echt gaat factureren.</p></div>
@@ -65,6 +66,21 @@ export default async function instellingen(el) {
       </div></section>`;
     })}
 
+    <section class="kaart" style="margin-bottom:16px"><div class="kk"><h2>Claude-app</h2>
+        <span class="${beheerMcp ? 'tag ok' : 'tag'}">${beheerMcp ? 'beheerlink actief' : 'geen beheerlink'}</span></div>
+      <div class="inhoud">
+        <p style="margin-top:0">Met deze link voeg je de wijnvoorraad als connector toe aan je eigen Claude-app. Claude kan dan alles wat beheer kan via de koppeling, en ook <b>ontbrekende wijngegevens opzoeken en invullen</b>. Bijvoorbeeld: <i>"Zoek de ontbrekende gegevens op van alle wijnen met onvolledige wettelijke info en vul ze in."</i></p>
+        ${beheerMcp ? html`<div class="velden"><label class="vol">Beheerlink (geheim houden)<span class="sleutel"><input readonly value="${basis}/mcp/•••" id="beheerLink">
+            <button type="button" class="knop" id="beheerToon">Toon</button><button type="button" class="knop" id="beheerKopieer">Kopieer</button></span></label></div>
+          <ol class="klein-tekst stappenlijst"><li>Open claude.ai → <b>Instellingen → Connectors</b> → <b>Custom connector toevoegen</b>.</li>
+            <li>Naam: <i>Wijnvoorraad beheer</i>, URL: de beheerlink hierboven.</li>
+            <li>Zet in een gesprek de connector en <b>zoeken op internet</b> aan, en vraag Claude wat je wilt.</li></ol>
+          <div class="rij-knoppen"><button type="button" class="knop klein" id="beheerNieuw">Nieuwe link maken</button>
+            <button type="button" class="knop klein gevaar" id="beheerIntrekken">Link intrekken</button></div>`
+        : html`<button type="button" class="knop primair" id="beheerNieuw">Beheerlink maken</button>`}
+        <p class="klein-tekst">Wie deze link heeft, kan via Claude de voorraad en wijngegevens beheren. De link werkt alleen als connector, niet om in te loggen. Trek hem in als hij uitlekt.</p>
+      </div></section>
+
     <div class="raster r2">
       <section class="kaart"><div class="kk"><h2>Locaties</h2><button class="knop klein" id="nieuweLoc">+ Locatie</button></div>
         <ul class="lijstje inhoud">${locaties.map((l) => html`<li><span>${l.naam} <span class="klein-tekst">${l.code}</span></span>
@@ -95,6 +111,18 @@ export default async function instellingen(el) {
 
   el.addEventListener('click', async (e) => {
     const t = e.target;
+    if (t.id === 'beheerToon') { $('#beheerLink', el).value = `${basis}/mcp/${beheerMcp}`; return; }
+    if (t.id === 'beheerKopieer') { await navigator.clipboard.writeText(`${basis}/mcp/${beheerMcp}`).then(() => meld('Beheerlink gekopieerd'), () => meld('Kopiëren lukte niet', true)); return; }
+    if (t.id === 'beheerNieuw') {
+      if (beheerMcp && !(await modal({ titel: 'Nieuwe beheerlink maken?', knop: 'Nieuwe link', opslaan: () => true,
+        inhoud: html`<p>De oude link werkt daarna niet meer. Werk de connector in de Claude-app bij met de nieuwe link.</p>` }))) return;
+      bezig(t, async () => { await api('/beheer-mcp', { method: 'POST' }); meld('Beheerlink gemaakt'); herlaad(); }); return;
+    }
+    if (t.id === 'beheerIntrekken') {
+      if (!(await modal({ titel: 'Beheerlink intrekken?', knop: 'Intrekken', opslaan: () => true,
+        inhoud: html`<p>De connector in de Claude-app werkt daarna niet meer. Je kunt later een nieuwe link maken.</p>` }))) return;
+      bezig(t, async () => { await api('/beheer-mcp', { method: 'DELETE' }); meld('Beheerlink ingetrokken'); herlaad(); }); return;
+    }
     if (t.dataset.toon) {
       const { api_key } = await api(`/bedrijven/${t.dataset.toon}/sleutel`);
       $(`[data-sleutel="${t.dataset.toon}"]`, el).value = api_key; $(`[data-mcp="${t.dataset.toon}"]`, el).value = `${basis}/mcp/${api_key}`;
