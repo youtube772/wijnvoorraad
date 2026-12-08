@@ -79,6 +79,9 @@ module.exports = function appRoutes(api, { admin, h, veilig }) {
       verbruik_maand: verbruik,
       niet_geboekt: nietGeboekt,
       inkoop_onderweg: onderweg,
+      // events die aandacht vragen: terugtellen (datum voorbij) of nog factureren
+      events: db.prepare(`SELECT id, naam, datum, status FROM events WHERE ((status = 'uitgeleverd' AND (datum IS NULL OR datum < date('now','localtime')))
+        OR status = 'teruggeteld') ${b.admin ? '' : 'AND bedrijf_id = ' + Number(b.id)} ORDER BY datum`).all(),
       recent,
     };
   }));

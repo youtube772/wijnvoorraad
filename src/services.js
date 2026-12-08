@@ -96,7 +96,8 @@ function eigenarenVoor(bedrijf) {
 }
 
 function voorraad({ sku, locatie, eigenaar, voor_bedrijf } = {}) {
-  const params = {};
+  // flessen op de locatie EVENTS staan bij een event: ze tellen als fysiek, maar niet als beschikbaar
+  const params = { heel: locatie ? 1 : 0 };
   const voorw = [];
   if (locatie) { voorw.push('m.locatie_id = @loc'); params.loc = locatieOpCode(locatie).id; }
   let eigenaren = null;
@@ -108,8 +109,9 @@ function voorraad({ sku, locatie, eigenaar, voor_bedrijf } = {}) {
   const saldi = db.prepare(`SELECT m.wijn_id, b.code AS eigenaar,
       COALESCE(SUM(CASE WHEN m.type NOT IN ('reservering','vrijgave') THEN m.aantal END), 0) AS fysiek,
       COALESCE(-SUM(CASE WHEN m.type IN ('reservering','vrijgave') THEN m.aantal END), 0) AS gereserveerd,
-      COALESCE(SUM(m.aantal), 0) AS beschikbaar
-    FROM mutaties m LEFT JOIN bedrijven b ON b.id = m.eigenaar_id
+      COALESCE(SUM(CASE WHEN l.code != 'EVENTS' OR @heel THEN m.aantal END), 0) AS beschikbaar,
+      COALESCE(SUM(CASE WHEN l.code = 'EVENTS' AND m.type NOT IN ('reservering','vrijgave') THEN m.aantal END), 0) AS op_events
+    FROM mutaties m LEFT JOIN bedrijven b ON b.id = m.eigenaar_id JOIN locaties l ON l.id = m.locatie_id
     ${voorw.length ? 'WHERE ' + voorw.join(' AND ') : ''} GROUP BY m.wijn_id, m.eigenaar_id`).all(params);
   const perWijn = new Map();
   for (const r of saldi) {
@@ -122,7 +124,7 @@ function voorraad({ sku, locatie, eigenaar, voor_bedrijf } = {}) {
     const per_eigenaar = Object.fromEntries(rij.filter((r) => r.fysiek || r.gereserveerd)
       .map((r) => [r.eigenaar || '?', { fysiek: r.fysiek, gereserveerd: r.gereserveerd, beschikbaar: r.beschikbaar }]));
     const beschikbaar = som('beschikbaar');
-    return { ...w, fysiek: som('fysiek'), gereserveerd: som('gereserveerd'), beschikbaar, per_eigenaar,
+    return { ...w, fysiek: som('fysiek'), gereserveerd: som('gereserveerd'), beschikbaar, op_events: som('op_events'), per_eigenaar,
       kostprijs: gemiddeldeKostprijs(w.wijn_id), onder_minimum: beschikbaar < w.minimum_voorraad };
   });
 }
@@ -181,7 +183,8 @@ function afboekenVerdeeld(bedrijf, { sku, aantal, locatie, type, referentie, bro
     if (eerder.length) return eerder.map((m) => ({ ...m, dubbel: true }));
   }
   const w = wijnOpSku(sku);
-  const locaties = locatie ? [locatieOpCode(locatie)] : db.prepare('SELECT * FROM locaties ORDER BY id').all();
+  // zonder gekozen locatie nooit van flessen die bij een event staan
+  const locaties = locatie ? [locatieOpCode(locatie)] : db.prepare("SELECT * FROM locaties WHERE code != 'EVENTS' ORDER BY id").all();
   const bronnen = [];
   for (const e of eigenarenVoor(bedrijf)) {
     for (const l of locaties) bronnen.push({ e, l, n: saldo(w.id, l.id, e.id) });

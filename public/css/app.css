@@ -59,7 +59,7 @@ button{font:inherit;cursor:pointer}
 /* Kaarten en tegels */
 .kaart{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow)}
 .kaart>.kk{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:16px 18px;border-bottom:1px solid var(--line)}
-.kaart>.inhoud,.kaart.inhoud{padding:16px 18px}
+.kaart>.inhoud,.kaart>form>.inhoud,.kaart.inhoud{padding:16px 18px}
 .kaart.inhoud{padding:20px 22px}
 .raster{display:grid;gap:16px}
 .r2{grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))}
@@ -158,3 +158,13 @@ fieldset.keuzes legend{font-size:13px;color:var(--muted);padding:0 4px}
 .groep>h3 small,.groep>h3 .link{font-weight:400;font-size:13px;color:var(--muted);margin-left:6px}.groep>h3 .link{color:var(--wine-2)}
 .keurmerken{display:flex;flex-wrap:wrap;gap:4px}
 table.info th{width:180px;background:none;vertical-align:top}
+/* Events */
+ol.voortgang{list-style:none;display:flex;gap:6px;padding:0;margin:0 0 16px;flex-wrap:wrap}
+ol.voortgang li{flex:1;min-width:120px;padding:9px 12px;border-radius:10px;background:var(--soft);color:var(--muted);font-weight:500;font-size:14px;display:flex;flex-direction:column}
+ol.voortgang li small{font-weight:400;font-size:12px}
+ol.voortgang li.klaar{background:color-mix(in srgb,var(--ok) 12%,transparent);color:var(--ok)}
+ol.voortgang li.nu{background:var(--wine);color:#fff}
+.rij-knoppen{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#telForm input,#prijsForm input{max-width:120px}
+td.fout{color:var(--bad);font-weight:600}
+fieldset[disabled] input,fieldset[disabled] textarea{background:var(--soft)}

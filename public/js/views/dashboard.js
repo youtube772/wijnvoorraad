@@ -8,6 +8,8 @@ export default async function dashboard(el) {
   const aandacht = [
     ...d.oversell.map((w) => ({ cls: 'slecht', tekst: html`<b>${wijnNaam(w)}</b> staat op ${w.beschikbaar}: er is meer verkocht dan er is`, href: `#wijn/${encodeURIComponent(w.sku)}` })),
     ...d.bijbestellen.map((w) => ({ cls: 'let', tekst: html`<b>${wijnNaam(w)}</b>: nog ${w.beschikbaar}, minimum ${w.minimum_voorraad}`, href: `#wijn/${encodeURIComponent(w.sku)}` })),
+    ...d.events.map((e) => ({ cls: 'let', tekst: e.status === 'teruggeteld' ? html`Event <b>${e.naam}</b> is teruggeteld: maak de factuur`
+      : html`Event <b>${e.naam}</b> is geweest: tel de flessen terug`, href: `#event/${e.id}` })),
     ...(d.facturen.te_laat ? [{ cls: 'let', tekst: html`${d.facturen.te_laat} factuur/facturen over de vervaldatum`, href: '#facturen' }] : []),
     ...(d.niet_geboekt ? [{ cls: 'let', tekst: html`${d.niet_geboekt} factuur/facturen nog niet in de boekhouding`, href: '#facturen' }] : []),
   ];
