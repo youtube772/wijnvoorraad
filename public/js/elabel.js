@@ -1,6 +1,6 @@
 // E-label scannen: QR-code lezen met de camera (of een foto), de pagina laten lezen door onze server
 // en de gevonden gegevens na controle in het wijnformulier zetten. Er wordt niets opgeslagen tot je op Opslaan klikt.
-import { html, $, $$, api, modal, meld } from './lib.js';
+import { html, zet, $, $$, api, modal, meld } from './lib.js';
 import { ALLERGENEN, VOEDING } from './productinfo.js';
 
 const NAMEN = { ...Object.fromEntries(VOEDING), allergenen: 'Allergenen', ingredienten: 'Ingrediënten', alcohol: 'Alcohol %',
@@ -10,40 +10,75 @@ const VOLGORDE = ['ingredienten', 'allergenen', ...VOEDING.map(([k]) => k), 'alc
 const nl = (v) => (typeof v === 'number' ? String(v).replace('.', ',') : v);
 
 // ---------- QR-code lezen ----------
+// Een QR-code op een etiket is vaak maar 1 à 1,5 cm. Daarom lezen we niet alleen het hele beeld (verkleind),
+// maar ook uitsneden op volle resolutie: dan blijft een kleine code groot genoeg om te herkennen.
 let detector = null, jsqrLaden = null;
+const rust = () => new Promise((r) => setTimeout(r));
 async function maakLezer() {
   if (!detector && 'BarcodeDetector' in window) {
     try { if ((await window.BarcodeDetector.getSupportedFormats()).includes('qr_code')) detector = new window.BarcodeDetector({ formats: ['qr_code'] }); } catch { /* niet bruikbaar */ }
   }
-  if (detector) return async (bron) => (await detector.detect(bron))[0]?.rawValue || null;
-  jsqrLaden ||= new Promise((ok, fout) => {
-    const s = document.createElement('script'); s.src = '/vendor/jsQR.js'; s.onload = () => ok(window.jsQR); s.onerror = () => fout(new Error('QR-lezer kon niet laden'));
-    document.head.append(s);
-  });
-  const jsQR = await jsqrLaden;
+  let jsQR = null;
+  if (!detector) {
+    jsqrLaden ||= new Promise((ok, fout) => {
+      const s = document.createElement('script'); s.src = '/vendor/jsQR.js'; s.onload = () => ok(window.jsQR); s.onerror = () => fout(new Error('QR-lezer kon niet laden'));
+      document.head.append(s);
+    });
+    jsQR = await jsqrLaden;
+  }
   const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true });
-  return async (bron) => {
-    const bw = bron.videoWidth || bron.width, bh = bron.videoHeight || bron.height;
-    if (!bw || !bh) return null;
-    const schaal = Math.min(1, 1000 / Math.max(bw, bh));
-    canvas.width = Math.round(bw * schaal); canvas.height = Math.round(bh * schaal);
-    ctx.drawImage(bron, 0, 0, canvas.width, canvas.height);
+  // Eén stuk van het beeld lezen: [x, y, b, h] als fractie van het beeld, max = grootste zijde in pixels
+  const stuk = async (bron, bw, bh, [x, y, b, h], max) => {
+    const sw = bw * b, sh = bh * h, schaal = Math.min(1, max / Math.max(sw, sh));
+    canvas.width = Math.max(1, Math.round(sw * schaal)); canvas.height = Math.max(1, Math.round(sh * schaal));
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(bron, bw * x, bh * y, sw, sh, 0, 0, canvas.width, canvas.height);
+    if (detector) return (await detector.detect(canvas))[0]?.rawValue || null;
     const d = ctx.getImageData(0, 0, canvas.width, canvas.height);
     return jsQR(d.data, d.width, d.height, { inversionAttempts: 'attemptBoth' })?.data || null;
+  };
+  let beurt = 0;
+  return async (bron, { grondig = false } = {}) => {
+    const bw = bron.videoWidth || bron.width, bh = bron.videoHeight || bron.height;
+    if (!bw || !bh) return null;
+    const kort = Math.min(bw, bh), mid = (f) => [(1 - f * kort / bw) / 2, (1 - f * kort / bh) / 2, f * kort / bw, f * kort / bh];
+    if (!grondig) {
+      // Camerabeeld: afwisselend het midden (waar het kader staat) op volle resolutie en het hele beeld
+      beurt++;
+      const delen = beurt % 3 === 0 ? [[[0, 0, 1, 1], 1000]] : beurt % 3 === 1 ? [[mid(0.6), 900]] : [[mid(0.35), 700]];
+      for (const [d, max] of delen) { const t = await stuk(bron, bw, bh, d, max); if (t) return t; }
+      return null;
+    }
+    // Foto: steeds kleinere uitsneden, daarna overlappende tegels over de hele foto
+    const passen = [[[0, 0, 1, 1], 1600], [mid(0.5), 1400], [mid(0.3), 1000], [mid(0.18), 800], [[0, 0, 1, 1], 2600]];
+    for (const ty of [0, 0.25, 0.5]) for (const tx of [0, 0.25, 0.5]) passen.push([[tx, ty, 0.5, 0.5], 1300]);
+    for (const [d, max] of passen) { const t = await stuk(bron, bw, bh, d, max); if (t) return t; await rust(); }
+    return null;
   };
 }
 
 // ---------- Stap 1: scannen of link/tekst invoeren ----------
 async function vraagElabel(huidigeUrl) {
-  let stroom = null, gestopt = false;
+  let stroom = null, gestopt = false, bezigMetFoto = false;
   const stop = () => { gestopt = true; stroom?.getTracks().forEach((t) => t.stop()); stroom = null; };
   const wacht = modal({
     titel: 'E-label lezen', knop: 'Gegevens ophalen', inhoud: html`
       <div class="scanner"><video id="scanVideo" playsinline muted></video><div class="scanvak"></div></div>
+      <div class="scanbediening" id="scanBediening" hidden>
+        <label class="zoom" id="zoomVak" hidden>Zoom <input type="range" id="scanZoom"></label>
+        <button type="button" class="knop klein" id="scanLamp" hidden>Lamp aan</button>
+        <select id="scanCamera" class="klein" aria-label="Camera" hidden></select>
+      </div>
       <p class="klein-tekst" id="scanStatus">Camera starten…</p>
+      <p class="klein-tekst tip">Kleine QR-code? Houd de telefoon op 15 à 20 cm afstand en zoom in. Blijft het beeld wazig, gebruik dan <b>Foto maken</b>: de gewone camera stelt wel scherp, en de foto wordt op volle resolutie gelezen.</p>
+      <div class="fotoknoppen">
+        <label class="knop primair">Foto maken<input type="file" id="scanFoto" accept="image/*" capture="environment" hidden></label>
+        <label class="knop">Foto uit galerij<input type="file" id="scanGalerij" accept="image/*" hidden></label>
+      </div>
       <div class="velden">
-        <label class="vol">Link van het e-label<input name="url" type="url" inputmode="url" value="${huidigeUrl || ''}" placeholder="wordt ingevuld na het scannen"></label>
-        <label class="vol knopachtig">Of kies een foto van de QR-code<input type="file" id="scanFoto" accept="image/*"></label>
+        <label class="vol">Link van het e-label <small>(of scan de QR-code met de camera-app van je telefoon en plak de link)</small>
+          <span class="invoer-met-knop"><input name="url" type="url" inputmode="url" value="${huidigeUrl || ''}" placeholder="https://…">
+          <button type="button" class="knop" id="scanPlak">Plakken</button></span></label>
       </div>
       <details class="plakken"><summary>Lukt het niet? Plak de tekst van het e-label</summary>
         <p class="klein-tekst">Open het e-label op je telefoon, selecteer alle tekst, kopieer die en plak hem hieronder.</p>
@@ -65,40 +100,89 @@ async function vraagElabel(huidigeUrl) {
     return true;
   };
   let lees = null;
-  maakLezer().then((l) => { lees = l; }).catch(() => { status.textContent = 'De QR-lezer kon niet laden. Vul de link in of plak de tekst.'; });
+  const lezer = maakLezer().then((l) => (lees = l)).catch(() => { status.textContent = 'De QR-lezer kon niet laden. Vul de link in of plak de tekst.'; return null; });
 
   // Camera
+  const geenCamera = (tekst) => { video.closest('.scanner').hidden = true; $('#scanBediening', f).hidden = true; status.textContent = tekst; };
+  const bediening = (spoor) => {
+    const kan = spoor.getCapabilities?.() || {}, inst = spoor.getSettings?.() || {};
+    const zetten = (c) => spoor.applyConstraints({ advanced: [c] }).catch(() => {});
+    if (kan.focusMode?.includes('continuous')) zetten({ focusMode: 'continuous' });
+    if (kan.zoom && kan.zoom.max > kan.zoom.min) {
+      const z = $('#scanZoom', f);
+      Object.assign(z, { min: kan.zoom.min, max: Math.min(kan.zoom.max, 8), step: kan.zoom.step || 0.1 });
+      // Standaard iets ingezoomd: dan kun je verder weg houden, binnen het bereik waarop de camera scherpstelt
+      z.value = Math.min(Math.max(kan.zoom.min, 2), z.max);
+      zetten({ zoom: Number(z.value) });
+      z.oninput = () => zetten({ zoom: Number(z.value) });
+      $('#zoomVak', f).hidden = false;
+    }
+    if (kan.torch) {
+      const l = $('#scanLamp', f); let aan = false; l.hidden = false;
+      l.onclick = () => { aan = !aan; zetten({ torch: aan }); l.textContent = aan ? 'Lamp uit' : 'Lamp aan'; };
+    }
+    $('#scanBediening', f).hidden = $$('#scanBediening > :not([hidden])', f).length === 0;
+    return inst.deviceId;
+  };
+  const camerasTonen = async (huidig) => {
+    const cams = (await navigator.mediaDevices.enumerateDevices().catch(() => [])).filter((d) => d.kind === 'videoinput');
+    if (cams.length < 2) return;
+    const sel = $('#scanCamera', f);
+    zet(sel, cams.map((c, i) => html`<option value="${c.deviceId}" ${c.deviceId === huidig ? 'selected' : ''}>${c.label || `Camera ${i + 1}`}</option>`));
+    sel.hidden = false; $('#scanBediening', f).hidden = false;
+    sel.onchange = () => starten({ deviceId: { exact: sel.value } });
+  };
+  const starten = async (keuze) => {
+    stroom?.getTracks().forEach((t) => t.stop());
+    stroom = await navigator.mediaDevices.getUserMedia({ audio: false,
+      video: { ...(keuze || { facingMode: { ideal: 'environment' } }), width: { ideal: 1920 }, height: { ideal: 1080 } } });
+    if (gestopt) return stop();
+    video.srcObject = stroom; await video.play();
+    return bediening(stroom.getVideoTracks()[0]);
+  };
   (async () => {
-    if (!navigator.mediaDevices?.getUserMedia) { status.textContent = 'Geen camera beschikbaar in deze browser. Kies een foto, vul de link in of plak de tekst.'; video.closest('.scanner').hidden = true; return; }
+    if (!navigator.mediaDevices?.getUserMedia) return geenCamera('Geen live camera in deze browser. Gebruik Foto maken, vul de link in of plak de tekst.');
     try {
-      stroom = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } }, audio: false });
-      if (gestopt) return stop();
-      video.srcObject = stroom; await video.play();
-      status.textContent = 'Richt de camera op de QR-code van het e-label.';
+      const id = await starten();
+      if (gestopt) return;
+      camerasTonen(id);
+      status.textContent = 'Richt het kader op de QR-code van het e-label.';
       const tik = async () => {
         if (gestopt || !stroom) return;
-        try { if (lees && video.readyState >= 2) { const t = await lees(video); if (t && gevonden(t)) return; } } catch { /* volgend beeld */ }
-        setTimeout(tik, 200);
+        try { if (lees && !bezigMetFoto && video.readyState >= 2) { const t = await lees(video); if (t && gevonden(t)) return; } } catch { /* volgend beeld */ }
+        setTimeout(tik, 120);
       };
       tik();
     } catch (e) {
-      video.closest('.scanner').hidden = true;
-      status.textContent = e.name === 'NotAllowedError' ? 'Geen toegang tot de camera. Geef toestemming, of kies een foto van de QR-code.'
-        : 'Camera niet beschikbaar. Kies een foto van de QR-code, vul de link in of plak de tekst.';
+      geenCamera(e.name === 'NotAllowedError' ? 'Geen toegang tot de camera. Gebruik Foto maken, of geef de browser toestemming voor de camera.'
+        : 'Live camera niet beschikbaar. Gebruik Foto maken, vul de link in of plak de tekst.');
     }
   })();
 
-  // Foto
-  $('#scanFoto', f).onchange = async (e) => {
+  // Foto (gewone camera-app of galerij): grondig lezen op volle resolutie
+  const fotoLezen = async (e) => {
     const bestand = e.target.files[0]; if (!bestand) return;
-    status.textContent = 'Foto lezen…';
+    bezigMetFoto = true; status.textContent = 'Foto lezen…';
     try {
-      const l = lees || (lees = await maakLezer());
+      const l = lees || await lezer;
+      if (!l) return;
       const beeld = await createImageBitmap(bestand);
-      const t = await l(beeld);
-      if (!t) status.textContent = 'Geen QR-code gevonden op deze foto. Probeer een scherpere foto van dichterbij.';
+      const t = await l(beeld, { grondig: true });
+      beeld.close?.();
+      if (!t) status.textContent = 'Geen QR-code gevonden op deze foto. Zorg dat de code scherp is: tik op het scherm om scherp te stellen, of houd iets verder weg en zoom in.';
       else gevonden(t);
-    } catch { status.textContent = 'Deze foto kon niet worden gelezen.'; }
+    } catch { status.textContent = 'Deze foto kon niet worden gelezen.'; } finally { bezigMetFoto = false; e.target.value = ''; }
+  };
+  $('#scanFoto', f).onchange = fotoLezen;
+  $('#scanGalerij', f).onchange = fotoLezen;
+
+  // Link plakken uit het klembord (bv. na scannen met de camera-app van de telefoon)
+  $('#scanPlak', f).onclick = async () => {
+    try {
+      const t = (await navigator.clipboard.readText()).trim();
+      if (/^https?:\/\//i.test(t)) { f.url.value = t; status.textContent = 'Link geplakt. Klik op Gegevens ophalen.'; }
+      else meld('Het klembord bevat geen link.', true);
+    } catch { f.url.focus(); meld('Plakken lukte niet automatisch. Houd het veld ingedrukt en kies Plakken.', true); }
   };
 
   const r = await wacht;

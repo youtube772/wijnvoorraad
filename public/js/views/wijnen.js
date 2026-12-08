@@ -19,6 +19,7 @@ export async function lijst(el) {
       ${sessie.ik.admin ? html`<label class="check"><input type="checkbox" id="onvolledig"> Wettelijke info onvolledig</label>` : ''}
       <label class="check"><input type="checkbox" id="inactief"> Ook inactieve</label>
     </div>
+    <div class="tegels" id="totalen"></div>
     <div class="wijnlijst" id="kaarten"></div>`);
 
   const teken = () => {
@@ -27,6 +28,17 @@ export async function lijst(el) {
     const zicht = wijnen.filter((w) => (ook || w.actief) && (!kleur || w.kleur === kleur) && (!land || w.land === land)
       && (!km || splits(w.keurmerken).includes(km)) && (!onv || ontbrekend(w).length)
       && [w.naam, w.producent, w.druiven, w.sku, w.regio, w.jaargang].join(' ').toLowerCase().includes(q));
+    // Totalen van wat nu getoond wordt (rekent mee met zoeken en filters)
+    const som = (f) => zicht.reduce((n, w) => n + (f(voorraad.get(w.sku) || {}, w) || 0), 0);
+    const fysiek = som((v) => v.fysiek), events = som((v) => v.op_events);
+    const metVoorraad = zicht.filter((w) => (voorraad.get(w.sku)?.fysiek || 0) > 0).length;
+    zet($('#totalen', el), html`
+      <div class="tegel"><b>${getal(zicht.length)}</b><span>${zicht.length === 1 ? 'wijn' : 'wijnen'} getoond · ${getal(metVoorraad)} op voorraad</span></div>
+      <div class="tegel"><b>${getal(fysiek)}</b><span>flessen op voorraad${events ? ` · waarvan ${getal(events)} op events` : ''}</span></div>
+      <div class="tegel"><b>${getal(som((v) => v.gereserveerd))}</b><span>gereserveerd</span></div>
+      <div class="tegel ${som((v) => Math.min(0, v.beschikbaar)) < 0 ? 'let' : ''}"><b>${getal(som((v) => v.beschikbaar))}</b><span>beschikbaar</span></div>
+      ${sessie.ik.admin ? html`<div class="tegel"><b>${eur(som((v) => Math.max(0, v.fysiek || 0) * (v.kostprijs || 0)))}</b><span>voorraadwaarde (kostprijs)</span></div>
+        <div class="tegel"><b>${eur(som((v, w) => Math.max(0, v.fysiek || 0) * (w.verkoopprijs || 0)))}</b><span>verkoopwaarde excl. btw</span></div>` : ''}`);
     zet($('#kaarten', el), zicht.length ? zicht.map((w) => {
       const v = voorraad.get(w.sku);
       const st = !v ? 'tag' : v.beschikbaar < 0 ? 'tag slecht' : v.onder_minimum ? 'tag let' : 'tag ok';
@@ -34,6 +46,7 @@ export async function lijst(el) {
         <span class="klein-tekst"><span class="kleur k-${w.kleur || 'overig'}"></span>${[w.land, w.regio].filter(Boolean).join(' · ') || '—'}</span>
         <span class="naam">${wijnNaam(w)}</span>
         <span class="klein-tekst">${w.producent || ''}${w.druiven ? ' · ' + w.druiven : ''}</span>
+        ${v && (v.fysiek || v.gereserveerd) ? html`<span class="klein-tekst">${getal(v.fysiek)} op voorraad${v.gereserveerd ? ` · ${getal(v.gereserveerd)} gereserveerd` : ''}${v.op_events ? ` · ${getal(v.op_events)} op events` : ''}</span>` : ''}
         ${w.keurmerken ? html`<span class="keurmerken">${splits(w.keurmerken).map((k) => html`<span class="tag">${k}</span>`)}</span>` : ''}
         <span class="onder"><span>${w.verkoopprijs != null ? eur(w.verkoopprijs) : html`<span class="klein-tekst">geen prijs</span>`}</span>
           <span class="${st}">${w.actief ? (v ? `${getal(v.beschikbaar)} beschikbaar` : 'geen voorraad') : 'inactief'}</span></span></a>`;

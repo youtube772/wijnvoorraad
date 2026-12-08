@@ -182,3 +182,10 @@ table.elabel td{vertical-align:top}table.elabel td:first-child{width:32px}
 table.elabel tr.zelfde td{color:var(--muted)}
 table.elabel .bron{max-width:420px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .gewijzigd input,.gewijzigd textarea,.gewijzigd select,input.gewijzigd,textarea.gewijzigd,label.check.gewijzigd{background:#fff6cc;outline:2px solid #f0c64a}
+.scanbediening{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 6px}
+.scanbediening .zoom{display:flex;align-items:center;gap:8px;flex:1 1 200px;font-size:14px}.scanbediening .zoom input{flex:1}
+.scanbediening select{max-width:100%;flex:1 1 180px}
+.fotoknoppen{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0 12px}.fotoknoppen .knop{flex:1 1 140px;justify-content:center;text-align:center;cursor:pointer}
+.invoer-met-knop{display:flex;gap:8px}.invoer-met-knop input{flex:1;min-width:0}
+p.tip{background:#f7f3ea;border-radius:8px;padding:8px 10px;margin:6px 0 0}
+#totalen{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}

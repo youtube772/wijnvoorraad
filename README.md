@@ -120,7 +120,8 @@ De sleutel staat in de URL, omdat een connector zonder OAuth geen headers meestu
 
 ### E-label scannen
 Bij een wijn, en bij een nieuwe wijn, staat de knop **E-label scannen**, onder *Allergenen en ingrediënten*.
-- Scan de QR-code met de camera of kies een foto ervan. Je kunt ook de link invullen.
+- Scan de QR-code met de camera. Je kunt zoomen en de lamp gebruiken, en op telefoons met meerdere camera's een andere camera kiezen.
+- Is de QR-code te klein om scherp te krijgen, gebruik dan **Foto maken**. Dat opent de gewone camera van de telefoon, en de foto wordt op volle resolutie en in uitsneden gelezen. Je kunt de QR-code ook met de camera-app scannen en de link plakken.
 - De server haalt de e-labelpagina op en leest met vaste leesregels de gegevens eruit: ingrediënten, allergenen, voedingswaarden, alcohol, restsuiker, inhoud, bottelaar en bio-code. Ook de EAN, als die in een GS1-link staat. Er komt geen AI of externe dienst aan te pas.
 - De leesregels werken voor pagina's in het Nederlands, Engels, Frans, Italiaans, Spaans, Duits en Portugees.
 - Je ziet eerst een voorstel en vinkt aan wat je wilt overnemen. Daarna klik je op *Opslaan*.
