@@ -1,6 +1,7 @@
 // Centrale wijnvoorraad & facturatie — REST-API, Shopify-webhook, MCP-endpoint en beheerscherm.
 const express = require('express');
 const path = require('path');
+const fs = require('fs');
 const db = require('./db');
 const s = require('./services');
 const shopify = require('./shopify');
@@ -237,7 +238,22 @@ app.post('/mcp/:sleutel', async (req, res) => {
 });
 app.get('/mcp/:sleutel', (req, res) => res.status(405).set('Allow', 'POST').end());
 
-app.use(express.static(path.join(__dirname, '..', 'public'), { setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache') }));
+// index.html krijgt een import map met het versienummer achter elk script:
+// zo haalt elke browser na een uitrol gegarandeerd de nieuwe bestanden op
+const PUBLIC = path.join(__dirname, '..', 'public');
+const indexHtml = (() => {
+  const v = encodeURIComponent(VERSIE);
+  const imports = {};
+  for (const f of fs.readdirSync(path.join(PUBLIC, 'js'), { recursive: true })) {
+    if (f.endsWith('.js')) { const u = '/js/' + f.split(path.sep).join('/'); imports[u] = `${u}?v=${v}`; }
+  }
+  return fs.readFileSync(path.join(PUBLIC, 'index.html'), 'utf8')
+    .replace('<script type="module"', `<script type="importmap">${JSON.stringify({ imports })}</script>\n<script type="module"`)
+    .replace(`href="/css/app.css"`, `href="/css/app.css?v=${v}"`)
+    .replace(`src="/js/app.js"`, `src="/js/app.js?v=${v}"`);
+})();
+app.get(['/', '/index.html'], (req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.type('html').send(indexHtml); });
+app.use(express.static(PUBLIC, { setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache') }));
 
 if (require.main === module) {
   const { ADMIN_KEY, NODE_ENV, SHOPIFY_SYNC_MINUTEN } = process.env;
