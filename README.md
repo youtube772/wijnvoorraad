@@ -75,6 +75,8 @@ Ga naar het adres van de server (lokaal http://localhost:3000) en log in met de 
 
 **Events en voorraad.** Een event via Bevco gebruikt eerst de eigen flessen van Bevco en daarna die van Vinonair, net als elke andere verkoop. Wat van Vinonair op gaat of breekt, komt vanzelf in de maandelijkse doorbelasting. Flessen die bij een event staan tellen als fysiek, maar niet als beschikbaar: de webshop verkoopt ze dus niet, en verkopen zonder gekozen locatie boeken ze nooit af. Plan je een event met meer flessen dan er zijn, dan zie je het tekort bij het event en op het overzicht.
 
+**Aanvullen met Claude.** Bij een nieuwe of bestaande wijn zoekt de knop **Aanvullen met Claude** de wijn op internet op (bij voorkeur bij de producent, technische fiches en e-labels) en vult lege velden in het formulier in, geel gemarkeerd, met de bronnen erbij. Waarden die afwijken van wat er al staat, worden niet overschreven maar apart getoond om over te nemen. Er wordt pas iets opgeslagen als jij op opslaan klikt. Nodig: `ANTHROPIC_API_KEY` (zie DEPLOY.md).
+
 **Kostprijs.** Per wijn rekent het systeem een gewogen gemiddelde kostprijs uit. Flessen uit inkooporders tellen mee tegen hun inkoopprijs. Flessen die er zonder inkooporder bij kwamen (een telling of correctie, zoals je beginvoorraad) tellen mee tegen de **inkoopprijs** die je bij de wijn invult. De kostprijs bepaalt de marge, de voorraadwaarde en het interne tarief als je dat leeg laat. De inkoopprijs zien alleen beheerders: andere bedrijven en apps krijgen hem niet te zien.
 
 De app werkt ook op telefoon en tablet. Er is geen bouwstap: alles staat in `public/` (losse JavaScript-modules).

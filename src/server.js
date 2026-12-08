@@ -169,6 +169,7 @@ api.post('/intercompany', admin, h((req, res) => { res.status(201); return s.int
 
 require('./app-routes')(api, { admin, h, veilig });
 require('./events').routes(api, { h });
+require('./aanvullen').routes(api, { admin, h });
 
 // Boekhouding (SnelStart voor Vinonair, Twinfield voor The Beverage Company)
 api.get('/bedrijven/:code/boekhouding', admin, h((req) => {

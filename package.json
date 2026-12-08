@@ -8,6 +8,7 @@
     "seed": "node src/seed.js"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.18.0",
     "better-sqlite3": "^13.2.0",
     "express": "^5.3.0"
   },

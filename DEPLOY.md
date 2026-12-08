@@ -81,6 +81,19 @@ Je kunt deze stappen los van elkaar doen, wanneer het jou uitkomt. Na elke nieuw
 | `SHOPIFY_LOCATION_ID` | de id van de Shopify-locatie |
 | `SHOPIFY_SYNC_MINUTEN` | `10` (elke 10 minuten bijwerken) |
 
+### Aanvullen met Claude (wijngegevens opzoeken)
+
+De knop **Aanvullen met Claude** bij een wijn zoekt de gegevens op internet op en vult lege velden in. Daarvoor is een API-sleutel van Anthropic nodig:
+
+1. Log in op [platform.claude.com](https://platform.claude.com) (een apart account naast claude.ai), zet bij **Billing** wat tegoed klaar en maak bij **API keys** een sleutel aan.
+2. Zet in Railway bij **Variables**:
+
+| Naam | Waarde |
+|---|---|
+| `ANTHROPIC_API_KEY` | de sleutel (begint met `sk-ant-`) |
+
+Elke keer aanvullen kost enkele tientallen centen (Claude Opus 5.5 plus een paar zoekopdrachten). Zonder sleutel werkt de rest van de app gewoon; de knop meldt dan dat hij nog niet is ingesteld.
+
 ### Boekhouding
 | Naam | Waar haal je het |
 |---|---|
