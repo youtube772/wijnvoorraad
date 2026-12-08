@@ -109,6 +109,7 @@ api.get('/mutaties', h((req) => {
 }));
 api.post('/verkoop', h((req, res) => { res.status(201); return s.verkoop(req.bedrijf, req.body); }));
 api.post('/reserveringen', h((req, res) => { res.status(201); return s.reserveer(req.bedrijf, req.body); }));
+api.put('/reserveringen/:referentie', h((req) => s.reserveringZetten(req.bedrijf, { ...req.body, referentie: req.params.referentie })));
 api.delete('/reserveringen/:referentie', h((req) => s.vrijgeven(req.bedrijf, { referentie: req.params.referentie })));
 api.post('/correcties', admin, h((req, res) => {
   const { sku, locatie, aantal, type = 'correctie', opmerking, eigenaar } = req.body;

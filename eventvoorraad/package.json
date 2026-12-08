@@ -1,0 +1,18 @@
+{
+  "name": "eventvoorraad",
+  "version": "1.0.0",
+  "description": "Voorraad van drank, glaswerk en materiaal op meerdere locaties, met reserveringen en terugtellen per event. Gekoppeld aan de wijnvoorraad.",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "seed": "node src/seed.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "^13.2.0",
+    "express": "^5.3.0"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  }
+}

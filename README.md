@@ -82,6 +82,7 @@ Stuur bij elk verzoek `Authorization: Bearer <api-sleutel van het bedrijf>` mee.
 | GET | `/api/wijnen/:sku` | één wijn met voorraad |
 | GET | `/api/voorraad?sku=&locatie=` | fysiek, gereserveerd en beschikbaar |
 | POST | `/api/reserveringen` | `{referentie, regels:[{sku, aantal}]}` |
+| PUT | `/api/reserveringen/:referentie` | `{regels:[{sku, aantal}], locatie?}`: zet de reservering in één keer op deze aantallen (oude vervalt) |
 | DELETE | `/api/reserveringen/:referentie` | reservering annuleren |
 | POST | `/api/verkoop` | `{referentie, regels, type?: verkoop\|proeverij\|breuk, reservering_vrijgeven?}` |
 | POST | `/api/facturen` | `{klant_naam, klant_adres, regels:[{sku, aantal, prijs?}], voorraad_afboeken?}` |
@@ -108,6 +109,9 @@ Een Claude-artifact mag geen externe API aanroepen, maar kan wel een *connector*
 3. Je kunt het ook gewoon in een chat met Claude gebruiken, bijvoorbeeld: "Hoeveel Rioja hebben we nog en reserveer er 24 voor het event van vrijdag."
 
 De sleutel staat in de URL, omdat een connector zonder OAuth geen headers meestuurt. Deel die URL dus niet. Gebruik voor productie bij voorkeur een aparte sleutel per app.
+
+### Eventvoorraad (drank, glaswerk en materiaal)
+In de map [`eventvoorraad/`](eventvoorraad/README.md) staat een tweede app voor alles wat geen wijn is. Daarmee doe je de voorraad op meerdere locaties, reserveringen per event, terugtellen na afloop en exports naar Excel. Wijnen op een event worden via de REST-API automatisch hier gereserveerd (referentie `EVT-…`). Na het terugtellen wordt het verbruik hier afgeboekt als verkoop of proeverij, plus breuk, en de rest vrijgegeven. Telt de eventvoorraad een locatie die aan een locatie hier gekoppeld is, dan gaan de getelde wijnen naar `POST /api/tellingen` met `alle_eigenaren: true`. Het getelde aantal is dan alles wat er staat, van elk bedrijf samen; het verschil wordt geboekt op de inkoper. Geef de eventvoorraad bij voorkeur de beheersleutel (`WIJN_API_KEY`), dan kies je per event het bedrijf.
 
 ## Boekhouding: SnelStart (Vinonair) en Twinfield (The Beverage Company)
 
