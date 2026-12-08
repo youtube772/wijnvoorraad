@@ -25,7 +25,10 @@ function locatieOpCode(code) {
 }
 
 const WIJN_VELDEN = ['sku','naam','producent','land','regio','druiven','kleur','jaargang','inhoud_cl','alcohol','ean',
-  'omschrijving','smaakprofiel','spijs','btw_tarief','leverancier_id','minimum_voorraad','actief','shopify_variant_id','inkoopprijs'];
+  'omschrijving','smaakprofiel','spijs','btw_tarief','leverancier_id','minimum_voorraad','actief','shopify_variant_id','inkoopprijs',
+  'categorie','herkomstbenaming','beschermd','subregio','suikergehalte','restsuiker','afsluiting','allergenen','ingredienten',
+  'e_label_url','bottelaar','importeur','vw_energie_kj','vw_energie_kcal','vw_vet','vw_verzadigd','vw_koolhydraten','vw_suikers',
+  'vw_eiwit','vw_zout','keurmerken','bio_controlecode','rijping','serveertemperatuur','bewaarpotentieel'];
 
 function wijnOpslaan(data, id) {
   const velden = WIJN_VELDEN.filter((v) => data[v] !== undefined);

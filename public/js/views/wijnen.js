@@ -1,4 +1,5 @@
 // Wijnkaart: zoeken, wijn bekijken en bewerken, prijzen per bedrijf, nieuwe wijn of jaargang.
+import { CATEGORIEEN, BESCHERMD, SUIKERGEHALTE, AFSLUITINGEN, ALLERGENEN, KEURMERKEN, VOEDING, lijst as splits, energieSchatting, ontbrekend } from '../productinfo.js';
 import { html, zet, $, $$, api, gegevens, sessie, eur, getal, tijd, datum, wijnNaam, leesForm, bezig, meld, ga, herlaad, modal,
   KLEUREN, TYPE_LABEL } from '../lib.js';
 
@@ -13,13 +14,17 @@ export async function lijst(el) {
       <input type="search" id="zoek" placeholder="Zoek op naam, producent, druif, SKU…" aria-label="Zoeken">
       <select id="kleur" aria-label="Kleur"><option value="">Alle kleuren</option>${KLEUREN.map((k) => html`<option>${k}</option>`)}</select>
       <select id="land" aria-label="Land"><option value="">Alle landen</option>${landen.map((l) => html`<option>${l}</option>`)}</select>
+      <select id="keurmerk" aria-label="Keurmerk"><option value="">Alle keurmerken</option>${KEURMERKEN.map((k) => html`<option>${k}</option>`)}</select>
+      ${sessie.ik.admin ? html`<label class="check"><input type="checkbox" id="onvolledig"> Wettelijke info onvolledig</label>` : ''}
       <label class="check"><input type="checkbox" id="inactief"> Ook inactieve</label>
     </div>
     <div class="wijnlijst" id="kaarten"></div>`);
 
   const teken = () => {
     const q = $('#zoek', el).value.toLowerCase(), kleur = $('#kleur', el).value, land = $('#land', el).value, ook = $('#inactief', el).checked;
+    const km = $('#keurmerk', el).value, onv = $('#onvolledig', el)?.checked;
     const zicht = wijnen.filter((w) => (ook || w.actief) && (!kleur || w.kleur === kleur) && (!land || w.land === land)
+      && (!km || splits(w.keurmerken).includes(km)) && (!onv || ontbrekend(w).length)
       && [w.naam, w.producent, w.druiven, w.sku, w.regio, w.jaargang].join(' ').toLowerCase().includes(q));
     zet($('#kaarten', el), zicht.length ? zicht.map((w) => {
       const v = voorraad.get(w.sku);
@@ -28,6 +33,7 @@ export async function lijst(el) {
         <span class="klein-tekst"><span class="kleur k-${w.kleur || 'overig'}"></span>${[w.land, w.regio].filter(Boolean).join(' · ') || '—'}</span>
         <span class="naam">${wijnNaam(w)}</span>
         <span class="klein-tekst">${w.producent || ''}${w.druiven ? ' · ' + w.druiven : ''}</span>
+        ${w.keurmerken ? html`<span class="keurmerken">${splits(w.keurmerken).map((k) => html`<span class="tag">${k}</span>`)}</span>` : ''}
         <span class="onder"><span>${w.verkoopprijs != null ? eur(w.verkoopprijs) : html`<span class="klein-tekst">geen prijs</span>`}</span>
           <span class="${st}">${w.actief ? (v ? `${getal(v.beschikbaar)} beschikbaar` : 'geen voorraad') : 'inactief'}</span></span></a>`;
     }) : html`<div class="kaart leeg" style="grid-column:1/-1">Geen wijnen gevonden.${sessie.ik.admin ? html` <a href="#wijn-nieuw">Nieuwe wijn toevoegen</a>` : ''}</div>`);
@@ -48,7 +54,34 @@ async function wijnForm(w = {}) {
       <label>Kleur<select name="kleur">${KLEUREN.map((k) => html`<option ${w.kleur === k ? 'selected' : ''}>${k}</option>`)}</select></label>
       <label>Land<input name="land" value="${v('land')}" list="landen"></label>
       <label>Regio<input name="regio" value="${v('regio')}"></label>
+      <label>Subregio / appellatie<input name="subregio" value="${v('subregio')}" placeholder="bv. Gigondas, Pauillac"></label>
       <label class="vol">Druiven<input name="druiven" value="${v('druiven')}" placeholder="bv. Grenache, Syrah"></label>
+    </div></div>
+    <div class="groep"><h3>Categorie en herkomst <small>(wettelijk verplicht op etiket en webshop)</small></h3><div class="velden">
+      <label>Categorie<select name="categorie"><option value="">—</option>${CATEGORIEEN.map((c) => html`<option ${w.categorie === c ? 'selected' : ''}>${c}</option>`)}</select></label>
+      <label>Herkomstbenaming<input name="herkomstbenaming" value="${v('herkomstbenaming')}" placeholder="bv. Chianti Classico DOCG"></label>
+      <label>Beschermde herkomst<select name="beschermd">${BESCHERMD.map(([k, t]) => html`<option value="${k}" ${(w.beschermd || '') === k ? 'selected' : ''}>${t}</option>`)}</select></label>
+      <label>Suikergehalte <small>(mousserend)</small><select name="suikergehalte"><option value="">—</option>${SUIKERGEHALTE.map((c) => html`<option ${w.suikergehalte === c ? 'selected' : ''}>${c}</option>`)}</select></label>
+      <label>Restsuiker (g/l)<input name="restsuiker" type="number" step="0.1" min="0" value="${v('restsuiker')}"></label>
+      <label>Bottelaar / producent <small>(naam en plaats)</small><input name="bottelaar" value="${v('bottelaar')}" placeholder="bv. Castello di Ama, Gaiole in Chianti (IT)"></label>
+      <label>Importeur <small>(verplicht bij wijn van buiten de EU)</small><input name="importeur" value="${v('importeur')}" placeholder="bv. Vinonair, Amsterdam"></label>
+    </div></div>
+    <div class="groep"><h3>Allergenen en ingrediënten</h3><div class="velden">
+      <fieldset class="vol keuzes"><legend>Bevat</legend>${ALLERGENEN.map(([k, t]) => html`<label class="check"><input type="checkbox" name="al_${k}"
+        ${splits(w.allergenen).includes(k) || (!w.id && !w.allergenen && k === 'sulfieten') ? 'checked' : ''}> ${t}</label>`)}</fieldset>
+      <label class="vol">Ingrediëntenlijst<textarea name="ingredienten" placeholder="bv. Druiven, conserveermiddel: sulfieten, zuurteregelaar: wijnsteenzuur">${v('ingredienten')}</textarea></label>
+      <label class="vol">E-label (link achter de QR-code op het etiket)<input name="e_label_url" type="url" value="${v('e_label_url')}" placeholder="https://…"></label>
+    </div></div>
+    <div class="groep"><h3>Voedingswaarde per 100 ml <button type="button" class="link" id="schat">schatten uit alcohol en restsuiker</button></h3><div class="velden smal">
+      ${VOEDING.map(([k, t]) => html`<label>${t}<input name="${k}" type="number" step="0.1" min="0" value="${v(k)}"></label>`)}
+    </div></div>
+    <div class="groep"><h3>Keurmerken en kenmerken</h3><div class="velden">
+      <fieldset class="vol keuzes"><legend>Keurmerken</legend>${KEURMERKEN.map((k) => html`<label class="check"><input type="checkbox" name="km_${k}" ${splits(w.keurmerken).includes(k) ? 'checked' : ''}> ${k}</label>`)}</fieldset>
+      <label>Bio-controlecode <small>(bij biologisch, bv. NL-BIO-01)</small><input name="bio_controlecode" value="${v('bio_controlecode')}"></label>
+      <label>Afsluiting<select name="afsluiting"><option value="">—</option>${AFSLUITINGEN.map((c) => html`<option ${w.afsluiting === c ? 'selected' : ''}>${c}</option>`)}</select></label>
+      <label>Rijping<input name="rijping" value="${v('rijping')}" placeholder="bv. 12 maanden Frans eiken"></label>
+      <label>Serveertemperatuur<input name="serveertemperatuur" value="${v('serveertemperatuur')}" placeholder="bv. 16–18 °C"></label>
+      <label>Bewaarpotentieel<input name="bewaarpotentieel" value="${v('bewaarpotentieel')}" placeholder="bv. tot 2030"></label>
     </div></div>
     <div class="groep"><h3>Codes en verpakking</h3><div class="velden">
       ${w.id ? html`<label>SKU <small>(vast: koppelingen gebruiken deze code)</small><input name="sku" value="${v('sku')}" readonly></label>`
@@ -74,8 +107,40 @@ async function wijnForm(w = {}) {
 }
 const naarGetallen = (d) => {
   for (const k of ['leverancier_id', 'btw_tarief', 'actief']) if (d[k] !== undefined) d[k] = Number(d[k]);
+  // vinkjes al_… en km_… worden kommagescheiden lijsten
+  for (const [veld, pre] of [['allergenen', 'al_'], ['keurmerken', 'km_']]) {
+    const keuzes = Object.keys(d).filter((k) => k.startsWith(pre));
+    d[veld] = keuzes.filter((k) => d[k] === true).map((k) => k.slice(pre.length)).join(',') || null;
+    for (const k of keuzes) delete d[k];
+  }
   return d;
 };
+
+// Alleen-lezen overzicht van de wettelijke en productinformatie
+function productInfo(w) {
+  const rij = (t, x) => (x == null || x === '' ? '' : html`<tr><th>${t}</th><td>${x}</td></tr>`);
+  const allergenen = splits(w.allergenen).map((a) => ALLERGENEN.find(([k]) => k === a)?.[1] || a).join(', ');
+  return html`<div class="tabel"><table class="info"><tbody>
+    ${rij('Categorie', w.categorie)}${rij('Herkomst', [w.herkomstbenaming, w.beschermd, w.subregio].filter(Boolean).join(' · '))}
+    ${rij('Bevat', allergenen)}${rij('Ingrediënten', w.ingredienten)}
+    ${rij('Energie per 100 ml', w.vw_energie_kj != null ? `${w.vw_energie_kj} kJ / ${w.vw_energie_kcal ?? '?'} kcal` : '')}
+    ${rij('Suikergehalte', [w.suikergehalte, w.restsuiker != null && w.restsuiker + ' g/l'].filter(Boolean).join(' · '))}
+    ${rij('Keurmerken', splits(w.keurmerken).join(', ') + (w.bio_controlecode ? ` (${w.bio_controlecode})` : ''))}
+    ${rij('Afsluiting', w.afsluiting)}${rij('Rijping', w.rijping)}${rij('Serveren', w.serveertemperatuur)}${rij('Bewaren', w.bewaarpotentieel)}
+    ${rij('Bottelaar', w.bottelaar)}${rij('Importeur', w.importeur)}${rij('E-label', w.e_label_url)}
+  </tbody></table></div>`;
+}
+
+// Voedingswaarde schatten uit alcohol en restsuiker; lege velden worden gevuld, ingevulde blijven staan
+function schatKnop(form) {
+  $('#schat', form).onclick = () => {
+    const sch = energieSchatting(form.alcohol.value, form.restsuiker.value);
+    if (!sch) return meld('Vul eerst het alcoholpercentage in', true);
+    let n = 0;
+    for (const [k, val] of Object.entries(sch)) if (form[k].value === '') { form[k].value = val; n++; }
+    meld(n ? 'Schatting ingevuld. Controleer met de gegevens van de producent.' : 'Alle velden waren al ingevuld');
+  };
+}
 
 // SKU-veld vult zich terwijl je typt, tot je hem zelf aanpast
 function skuVoorstel(form) {
@@ -110,7 +175,7 @@ export async function nieuw(el, vanSku) {
     <div class="kop"><div><h1>${vanSku ? 'Nieuwe jaargang' : 'Nieuwe wijn'}</h1>${vanSku ? html`<p class="sub">Gegevens overgenomen van ${vanSku}</p>` : ''}</div></div>
     <form class="kaart inhoud" id="f">${await wijnForm(basis)}
       <div class="formvoet"><a class="knop" href="#wijnen">Annuleren</a><button class="knop primair">Wijn opslaan</button></div></form>`);
-  skuVoorstel($('#f', el));
+  skuVoorstel($('#f', el)); schatKnop($('#f', el));
   $('#f', el).addEventListener('submit', (e) => {
     e.preventDefault();
     bezig(e.submitter, async () => {
@@ -141,6 +206,9 @@ export async function detail(el, sku) {
       ${admin ? html`<div class="tegel"><b>${eur(w.kostprijs)}</b><span>gem. kostprijs per fles${w.kostprijs == null ? html` · <a href="#prijzen">invullen</a>` : ''}</span></div>` : ''}
     </div>
 
+    ${admin ? (() => { const mis = ontbrekend(w); return mis.length
+      ? html`<div class="melding let"><b>Wettelijke informatie onvolledig.</b> Nodig voor verkoop in de webshop: ${mis.join(', ')}. <a href="#gegevens-kop">Aanvullen</a></div>`
+      : html`<div class="melding ok">Wettelijke informatie compleet voor verkoop online.</div>`; })() : ''}
     <div class="raster r2">
       <section class="kaart"><div class="kk"><h2>Prijzen per bedrijf</h2><span class="klein-tekst">excl. btw, per fles</span></div>
         <form id="prijzen"><div class="tabel"><table><thead><tr><th>Bedrijf</th><th class="r">Verkoopprijs</th><th class="r">Intern tarief</th>${admin ? html`<th class="r">Marge</th>` : ''}</tr></thead><tbody>
@@ -163,9 +231,10 @@ export async function detail(el, sku) {
       </section>
     </div>
 
-    ${admin ? html`<section class="kaart" style="margin-top:16px"><div class="kk"><h2>Wijngegevens</h2></div>
+    ${admin ? html`<section class="kaart" style="margin-top:16px"><div class="kk" id="gegevens-kop"><h2>Wijngegevens</h2></div>
       <form class="inhoud" id="gegevens">${await wijnForm(w)}<div class="formvoet"><button class="knop primair">Wijzigingen opslaan</button></div></form></section>`
-    : html`<section class="kaart inhoud" style="margin-top:16px"><p>${w.omschrijving || ''}</p><p class="klein-tekst">${[w.druiven, w.alcohol && w.alcohol + '%', w.inhoud_cl && w.inhoud_cl + ' cl', w.ean && 'EAN ' + w.ean].filter(Boolean).join(' · ')}</p></section>`}
+    : html`<section class="kaart inhoud" style="margin-top:16px"><p>${w.omschrijving || ''}</p><p class="klein-tekst">${[w.druiven, w.alcohol && w.alcohol + '%', w.inhoud_cl && w.inhoud_cl + ' cl', w.ean && 'EAN ' + w.ean].filter(Boolean).join(' · ')}</p>
+      ${productInfo(w)}</section>`}
 
     <section class="kaart" style="margin-top:16px"><div class="kk"><h2>Historie</h2><span class="klein-tekst">laatste 50 bewegingen</span></div>
       <div class="tabel"><table><thead><tr><th>Wanneer</th><th>Soort</th><th>Locatie</th><th>Bedrijf</th><th>Referentie</th><th class="r">Aantal</th></tr></thead><tbody>
@@ -188,12 +257,13 @@ export async function detail(el, sku) {
       meld('Prijzen opgeslagen'); herlaad();
     });
   });
+  if ($('#gegevens', el)) schatKnop($('#gegevens', el));
   $('#gegevens', el)?.addEventListener('submit', (e) => {
     e.preventDefault();
     bezig(e.submitter, async () => {
       const d = naarGetallen(leesForm(e.target)); delete d.sku;
       // lege velden expliciet leegmaken
-      for (const k of ['producent', 'jaargang', 'land', 'regio', 'druiven', 'ean', 'alcohol', 'shopify_variant_id', 'omschrijving', 'smaakprofiel', 'spijs', 'leverancier_id', 'inkoopprijs']) if (d[k] === undefined) d[k] = null;
+      for (const f of e.target.elements) if (f.name && f.type !== 'checkbox' && !f.readOnly && d[f.name] === undefined) d[f.name] = null;
       await api(`/wijnen/${encodeURIComponent(w.sku)}`, { method: 'PATCH', body: d });
       meld('Wijn opgeslagen'); herlaad();
     });

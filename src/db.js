@@ -142,6 +142,15 @@ kolom('bedrijven', 'boekhoud_config', "TEXT NOT NULL DEFAULT '{}'");
 kolom('facturen', 'klant_code', 'TEXT');
 kolom('inkooporders', 'eigenaar_id', 'INTEGER REFERENCES bedrijven(id)');
 kolom('wijnen', 'inkoopprijs', 'REAL'); // standaard inkoopprijs per fles, voor voorraad zonder inkooporder
+// Wettelijke en productinformatie (etiket, webshop, e-label)
+for (const [naam, def] of [
+  ['categorie', 'TEXT'], ['herkomstbenaming', 'TEXT'], ['beschermd', 'TEXT'], ['subregio', 'TEXT'],
+  ['suikergehalte', 'TEXT'], ['restsuiker', 'REAL'], ['afsluiting', 'TEXT'],
+  ['allergenen', 'TEXT'], ['ingredienten', 'TEXT'], ['e_label_url', 'TEXT'], ['bottelaar', 'TEXT'], ['importeur', 'TEXT'],
+  ['vw_energie_kj', 'REAL'], ['vw_energie_kcal', 'REAL'], ['vw_vet', 'REAL'], ['vw_verzadigd', 'REAL'],
+  ['vw_koolhydraten', 'REAL'], ['vw_suikers', 'REAL'], ['vw_eiwit', 'REAL'], ['vw_zout', 'REAL'],
+  ['keurmerken', 'TEXT'], ['bio_controlecode', 'TEXT'], ['rijping', 'TEXT'], ['serveertemperatuur', 'TEXT'], ['bewaarpotentieel', 'TEXT'],
+]) kolom('wijnen', naam, def);
 
 // Voorraad per bedrijf (eigenaar) en het mutatietype 'overdracht'. SQLite kan een CHECK niet wijzigen,
 // dus de tabel wordt eenmalig opnieuw opgebouwd. Bestaande voorraad wordt eigendom van de inkoper.
