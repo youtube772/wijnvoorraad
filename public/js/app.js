@@ -6,11 +6,13 @@ import * as voorraad from './views/voorraad.js';
 import * as inkoop from './views/inkoop.js';
 import * as facturen from './views/facturen.js';
 import instellingen from './views/instellingen.js';
+import prijzen from './views/prijzen.js';
 
 const ico = (d) => html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${raw(d)}</svg>`;
 const ICONEN = {
   dashboard: '<path d="M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z"/>',
   wijnen: '<path d="M8 2h8l-1 7a3 3 0 0 1-6 0zM12 12v7M8 22h8"/>',
+  prijzen: '<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
   voorraad: '<path d="M3 7l9-4 9 4-9 4zM3 7v10l9 4 9-4V7M12 11v10"/>',
   inkoop: '<path d="M3 3h2l2.4 12.2a2 2 0 0 0 2 1.6h8.7a2 2 0 0 0 2-1.5L22 8H6"/><circle cx="9" cy="20" r="1"/><circle cx="18" cy="20" r="1"/>',
   facturen: '<path d="M6 2h9l5 5v15H6zM14 2v6h6M9 13h8M9 17h8"/>',
@@ -23,6 +25,7 @@ const ROUTES = {
   wijnen: { titel: 'Wijnkaart', nav: 'wijnen', view: wijnen.lijst },
   wijn: { nav: 'wijnen', view: wijnen.detail },
   'wijn-nieuw': { nav: 'wijnen', view: wijnen.nieuw, admin: true },
+  prijzen: { titel: 'Prijslijst', nav: 'prijzen', view: prijzen, admin: true },
   voorraad: { titel: 'Voorraad', nav: 'voorraad', view: voorraad.lijst },
   telling: { nav: 'voorraad', view: voorraad.telling, admin: true },
   inkoop: { titel: 'Inkoop', nav: 'inkoop', view: inkoop.lijst, admin: true },
@@ -33,7 +36,7 @@ const ROUTES = {
   factuur: { nav: 'facturen', view: facturen.detail },
   instellingen: { titel: 'Instellingen', nav: 'instellingen', view: instellingen, admin: true },
 };
-const NAV = ['dashboard', 'wijnen', 'voorraad', 'inkoop', 'facturen', 'instellingen'];
+const NAV = ['dashboard', 'wijnen', 'prijzen', 'voorraad', 'inkoop', 'facturen', 'instellingen'];
 
 function tekenNav(actief) {
   zet($('#nav'), NAV.filter((n) => sessie.ik.admin || !ROUTES[n].admin).map((n) =>

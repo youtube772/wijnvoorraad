@@ -16,7 +16,7 @@ const tools = [
         LEFT JOIN prijzen p ON p.wijn_id = w.id AND p.bedrijf_id = ?
         WHERE w.actief = 1 AND (w.naam LIKE ? OR w.producent LIKE ? OR w.druiven LIKE ? OR w.land LIKE ? OR w.regio LIKE ?)
           AND (? IS NULL OR w.kleur = ?) ORDER BY w.naam LIMIT 50`).all(b.id, q, q, q, q, q, a.kleur ?? null, a.kleur ?? null);
-      return rijen.map((w) => ({ ...w, beschikbaar: s.voorraad({ sku: w.sku, voor_bedrijf: b })[0]?.beschikbaar ?? 0 }));
+      return rijen.map((w) => ({ ...s.zonderInkoop(w), beschikbaar: s.voorraad({ sku: w.sku, voor_bedrijf: b })[0]?.beschikbaar ?? 0 }));
     } },
   { name: 'voorraad', description: 'Voorraad per wijn die dit bedrijf mag gebruiken (eigen voorraad plus die van Vinonair): fysiek, gereserveerd en beschikbaar, met per_eigenaar de verdeling. Zonder sku: alle wijnen.',
     inputSchema: { type: 'object', properties: { sku, locatie: { type: 'string' } } },

@@ -64,10 +64,13 @@ Ga naar het adres van de server (lokaal http://localhost:3000) en log in met de 
 |---|---|
 | **Overzicht** | Kerncijfers, wat aandacht nodig heeft (bijbestellen, tekorten, facturen over de vervaldatum, facturen nog niet in de boekhouding), het verbruik per bedrijf en de laatste voorraadbewegingen |
 | **Wijnkaart** | Zoeken en filteren; per wijn alle gegevens, prijzen per bedrijf met marge, voorraad per locatie, inkoophistorie en alle bewegingen. Met **Nieuwe jaargang** kopieer je een wijn met jaargang +1 |
+| **Prijslijst** | Alle wijnen in één tabel: inkoopprijs, verkoopprijs per bedrijf en intern tarief. Vul in wat je wilt (Enter gaat naar de volgende rij) en sla alles in één keer op. Met **Alleen met ontbrekende prijzen** zie je wat nog leeg is |
 | **Voorraad** | Overzicht per locatie en per bedrijf (eigenaar), met waarde. **+ Locatie** voegt een locatie toe, en met **Overdragen** maak je flessen van een ander bedrijf. **Uitboeken** (verkoop, proeverij of breuk namens een bedrijf), **Overboeken** tussen locaties, **Correctie / breuk**, en **Voorraad tellen**: vul per wijn het getelde aantal in, de verschillen worden vanzelf geboekt |
 | **Inkoop** | Inkooporders met meerdere wijnen; de laatste inkoopprijs wordt voorgesteld. Een (deel)levering boek je in één keer op voorraad |
 | **Facturen** | Nieuwe factuur met live totalen: prijzen uit de prijslijst van het bedrijf, en gegevens van eerdere klanten worden automatisch ingevuld. Vrije regels kunnen ook (bv. bezorgkosten). Je kunt hier ook doorbelasten per maand, de factuur als PDF bekijken, de status bijhouden en naar SnelStart of Twinfield sturen (met voorbeeld). Plus een CSV voor de boekhouder |
 | **Instellingen** | Bedrijfsgegevens voor op de factuur, boekhoudinstellingen, API-sleutels en MCP-links per bedrijf, locaties en leveranciers |
+
+**Kostprijs.** Per wijn rekent het systeem een gewogen gemiddelde kostprijs uit. Flessen uit inkooporders tellen mee tegen hun inkoopprijs. Flessen die er zonder inkooporder bij kwamen (een telling of correctie, zoals je beginvoorraad) tellen mee tegen de **inkoopprijs** die je bij de wijn invult. De kostprijs bepaalt de marge, de voorraadwaarde en het interne tarief als je dat leeg laat. De inkoopprijs zien alleen beheerders: andere bedrijven en apps krijgen hem niet te zien.
 
 De app werkt ook op telefoon en tablet. Er is geen bouwstap: alles staat in `public/` (losse JavaScript-modules).
 

@@ -141,6 +141,7 @@ kolom('bedrijven', 'boekhouding', "TEXT CHECK (boekhouding IN ('snelstart','twin
 kolom('bedrijven', 'boekhoud_config', "TEXT NOT NULL DEFAULT '{}'");
 kolom('facturen', 'klant_code', 'TEXT');
 kolom('inkooporders', 'eigenaar_id', 'INTEGER REFERENCES bedrijven(id)');
+kolom('wijnen', 'inkoopprijs', 'REAL'); // standaard inkoopprijs per fles, voor voorraad zonder inkooporder
 
 // Voorraad per bedrijf (eigenaar) en het mutatietype 'overdracht'. SQLite kan een CHECK niet wijzigen,
 // dus de tabel wordt eenmalig opnieuw opgebouwd. Bestaande voorraad wordt eigendom van de inkoper.

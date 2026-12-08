@@ -78,11 +78,11 @@ api.post('/leveranciers', admin, h((req) => {
 api.get('/wijnen', h((req) => db.prepare(`SELECT w.*, l.naam AS leverancier, p.verkoopprijs, p.intern_tarief FROM wijnen w
   LEFT JOIN leveranciers l ON l.id = w.leverancier_id
   LEFT JOIN prijzen p ON p.wijn_id = w.id AND p.bedrijf_id = ? ORDER BY w.naam`).all(req.bedrijf.id)
-  .map((w) => (req.bedrijf.admin ? { ...w, kostprijs: s.gemiddeldeKostprijs(w.id) } : w))));
+  .map((w) => (req.bedrijf.admin ? { ...w, kostprijs: s.gemiddeldeKostprijs(w.id) } : s.zonderInkoop(w)))));
 api.get('/wijnen/:sku', h((req) => {
   const w = s.wijnOpSku(req.params.sku);
   const prijzen = db.prepare('SELECT b.code AS bedrijf, p.verkoopprijs, p.intern_tarief FROM prijzen p JOIN bedrijven b ON b.id = p.bedrijf_id WHERE wijn_id = ?').all(w.id);
-  return { ...w, voorraad: s.voorraad({ sku: w.sku, ...(req.bedrijf.admin ? {} : { voor_bedrijf: req.bedrijf }) })[0],
+  return { ...s.zonderInkoop(w, req.bedrijf.admin), voorraad: s.voorraad({ sku: w.sku, ...(req.bedrijf.admin ? {} : { voor_bedrijf: req.bedrijf }) })[0],
     prijzen: req.bedrijf.admin ? prijzen : prijzen.filter((p) => p.bedrijf === req.bedrijf.code) };
 }));
 // Voorstel voor een SKU terwijl je een nieuwe wijn invult

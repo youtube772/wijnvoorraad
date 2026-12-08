@@ -5,6 +5,45 @@ const s = require('./services');
 const boekhouding = require('./boekhouding');
 
 module.exports = function appRoutes(api, { admin, h, veilig }) {
+  // ---------- Prijslijst: alle prijzen in één tabel ----------
+  api.get('/prijslijst', admin, h(() => {
+    const bedrijven = db.prepare('SELECT id, code, naam, is_inkoopentiteit FROM bedrijven ORDER BY is_inkoopentiteit DESC, naam').all();
+    const prijzen = db.prepare('SELECT * FROM prijzen').all();
+    const wijnen = db.prepare('SELECT id, sku, naam, producent, jaargang, actief, inkoopprijs FROM wijnen ORDER BY actief DESC, naam, jaargang').all()
+      .map((w) => ({ ...w, kostprijs: s.gemiddeldeKostprijs(w.id),
+        prijzen: Object.fromEntries(bedrijven.map((b) => {
+          const p = prijzen.find((x) => x.wijn_id === w.id && x.bedrijf_id === b.id);
+          return [b.code, { verkoopprijs: p?.verkoopprijs ?? null, intern_tarief: p?.intern_tarief ?? null }];
+        })) }));
+    const vrd = new Map(s.voorraad({}).map((v) => [v.sku, v.fysiek]));
+    for (const w of wijnen) w.fysiek = vrd.get(w.sku) ?? 0;
+    return { bedrijven: bedrijven.map((b) => ({ code: b.code, naam: b.naam, inkoper: !!b.is_inkoopentiteit })), wijnen };
+  }));
+  // Alleen gewijzigde velden meesturen: { regels: [{ sku, inkoopprijs?, prijzen?: { CODE: { verkoopprijs?, intern_tarief? } } }] }
+  api.put('/prijslijst', admin, h((req) => {
+    const regels = req.body?.regels;
+    if (!Array.isArray(regels)) throw new s.Fout(400, 'regels ontbreekt');
+    const getal = (v, wat) => {
+      if (v === null || v === '') return null;
+      const n = Number(v);
+      if (!Number.isFinite(n) || n < 0) throw new s.Fout(400, `Ongeldige ${wat}: ${v}`);
+      return s.rond(n);
+    };
+    db.transaction(() => {
+      for (const r of regels) {
+        const w = s.wijnOpSku(r.sku);
+        if (r.inkoopprijs !== undefined) db.prepare('UPDATE wijnen SET inkoopprijs = ? WHERE id = ?').run(getal(r.inkoopprijs, `inkoopprijs bij ${r.sku}`), w.id);
+        for (const [code, p] of Object.entries(r.prijzen || {})) {
+          const b = s.bedrijfOpCode(code);
+          const upd = {};
+          for (const k of ['verkoopprijs', 'intern_tarief']) if (p[k] !== undefined) upd[k] = getal(p[k], `${k} bij ${r.sku}`);
+          s.prijsZetten(w.id, b.id, upd);
+        }
+      }
+    })();
+    return { bijgewerkt: regels.length };
+  }));
+
   // ---------- Dashboard ----------
   api.get('/dashboard', h((req) => {
     const b = req.bedrijf;
@@ -63,7 +102,7 @@ module.exports = function appRoutes(api, { admin, h, veilig }) {
     const inkopen = req.bedrijf.admin ? db.prepare(`SELECT io.id, io.besteldatum, io.status, lv.naam AS leverancier, ir.aantal, ir.ontvangen, ir.inkoopprijs
       FROM inkoopregels ir JOIN inkooporders io ON io.id = ir.inkooporder_id JOIN leveranciers lv ON lv.id = io.leverancier_id
       WHERE ir.wijn_id = ? ORDER BY io.id DESC LIMIT 20`).all(w.id) : [];
-    return { ...w, kostprijs: req.bedrijf.admin ? s.gemiddeldeKostprijs(w.id) : undefined, voorraad: s.voorraad({ sku: w.sku, ...(req.bedrijf.admin ? {} : { voor_bedrijf: req.bedrijf }) })[0],
+    return { ...s.zonderInkoop(w, req.bedrijf.admin), kostprijs: req.bedrijf.admin ? s.gemiddeldeKostprijs(w.id) : undefined, voorraad: s.voorraad({ sku: w.sku, ...(req.bedrijf.admin ? {} : { voor_bedrijf: req.bedrijf }) })[0],
       per_locatie: perLocatie, prijzen: req.bedrijf.admin ? prijzen : prijzen.filter((p) => p.bedrijf === req.bedrijf.code), mutaties, inkopen };
   }));
 

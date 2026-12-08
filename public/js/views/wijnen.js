@@ -61,6 +61,7 @@ async function wijnForm(w = {}) {
     </div></div>
     <div class="groep"><h3>Inkoop en voorraad</h3><div class="velden">
       <label>Leverancier<select name="leverancier_id"><option value="">—</option>${leveranciers.map((l) => html`<option value="${l.id}" ${w.leverancier_id === l.id ? 'selected' : ''}>${l.naam}</option>`)}</select></label>
+      ${sessie.ik.admin ? html`<label>Inkoopprijs <small>(€ per fles excl. btw, voor voorraad zonder inkooporder)</small><input name="inkoopprijs" type="number" step="0.01" min="0" value="${v('inkoopprijs')}"></label>` : ''}
       <label>Minimumvoorraad <small>(melding bij minder)</small><input name="minimum_voorraad" type="number" min="0" value="${w.minimum_voorraad ?? 0}"></label>
       ${w.id ? html`<label>Status<select name="actief"><option value="1" ${w.actief ? 'selected' : ''}>Actief</option><option value="0" ${!w.actief ? 'selected' : ''}>Inactief (niet meer verkopen)</option></select></label>` : ''}
     </div></div>
@@ -137,7 +138,7 @@ export async function detail(el, sku) {
       <div class="tegel ${v.beschikbaar < 0 ? 'slecht' : v.onder_minimum ? 'let' : ''}"><b>${getal(v.beschikbaar)}</b><span>beschikbaar</span></div>
       <div class="tegel"><b>${getal(v.fysiek)}</b><span>fysiek op voorraad</span></div>
       <div class="tegel"><b>${getal(v.gereserveerd)}</b><span>gereserveerd</span></div>
-      ${admin ? html`<div class="tegel"><b>${eur(w.kostprijs)}</b><span>gem. kostprijs per fles</span></div>` : ''}
+      ${admin ? html`<div class="tegel"><b>${eur(w.kostprijs)}</b><span>gem. kostprijs per fles${w.kostprijs == null ? html` · <a href="#prijzen">invullen</a>` : ''}</span></div>` : ''}
     </div>
 
     <div class="raster r2">
@@ -192,7 +193,7 @@ export async function detail(el, sku) {
     bezig(e.submitter, async () => {
       const d = naarGetallen(leesForm(e.target)); delete d.sku;
       // lege velden expliciet leegmaken
-      for (const k of ['producent', 'jaargang', 'land', 'regio', 'druiven', 'ean', 'alcohol', 'shopify_variant_id', 'omschrijving', 'smaakprofiel', 'spijs', 'leverancier_id']) if (d[k] === undefined) d[k] = null;
+      for (const k of ['producent', 'jaargang', 'land', 'regio', 'druiven', 'ean', 'alcohol', 'shopify_variant_id', 'omschrijving', 'smaakprofiel', 'spijs', 'leverancier_id', 'inkoopprijs']) if (d[k] === undefined) d[k] = null;
       await api(`/wijnen/${encodeURIComponent(w.sku)}`, { method: 'PATCH', body: d });
       meld('Wijn opgeslagen'); herlaad();
     });

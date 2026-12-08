@@ -25,7 +25,7 @@ function locatieOpCode(code) {
 }
 
 const WIJN_VELDEN = ['sku','naam','producent','land','regio','druiven','kleur','jaargang','inhoud_cl','alcohol','ean',
-  'omschrijving','smaakprofiel','spijs','btw_tarief','leverancier_id','minimum_voorraad','actief','shopify_variant_id'];
+  'omschrijving','smaakprofiel','spijs','btw_tarief','leverancier_id','minimum_voorraad','actief','shopify_variant_id','inkoopprijs'];
 
 function wijnOpslaan(data, id) {
   const velden = WIJN_VELDEN.filter((v) => data[v] !== undefined);
@@ -56,6 +56,9 @@ function prijsZetten(wijnId, bedrijfId, prijs) {
     .run({ w: wijnId, b: bedrijfId, vp: prijs.verkoopprijs ?? null, it: prijs.intern_tarief ?? null,
       hvp: heeft('verkoopprijs'), hit: heeft('intern_tarief') });
 }
+
+// Inkoopprijzen zijn alleen voor beheer: andere bedrijven en apps zien ze niet
+function zonderInkoop(w, admin) { if (admin || !w) return w; const { inkoopprijs, ...rest } = w; return rest; }
 
 function pick(o, keys) { const r = {}; for (const k of keys) r[k] = o[k]; return r; }
 
@@ -126,11 +129,19 @@ function saldo(wijnId, locatieId, eigenaarId) {
     .get(wijnId, locatieId, eigenaarId).n;
 }
 
-// Gewogen gemiddelde inkoopprijs over alle inkoopboekingen
+// Gewogen gemiddelde kostprijs per fles. Flessen uit inkooporders tellen mee tegen hun inkoopprijs;
+// flessen die zonder inkooporder op voorraad kwamen (telling of correctie) tegen de standaard
+// inkoopprijs van de wijn. Zonder inkoopboekingen is het dus gewoon die standaard inkoopprijs.
 function gemiddeldeKostprijs(wijnId) {
-  const r = db.prepare(`SELECT SUM(aantal * kostprijs) AS waarde, SUM(aantal) AS n FROM mutaties
-    WHERE wijn_id = ? AND type = 'inkoop' AND kostprijs IS NOT NULL AND aantal > 0`).get(wijnId);
-  return r.n ? rond(r.waarde / r.n) : null;
+  const std = db.prepare('SELECT inkoopprijs FROM wijnen WHERE id = ?').get(wijnId)?.inkoopprijs ?? null;
+  const r = db.prepare(`SELECT
+      SUM(CASE WHEN type = 'inkoop' AND kostprijs IS NOT NULL THEN aantal * kostprijs ELSE 0 END) AS waarde,
+      SUM(CASE WHEN type = 'inkoop' AND kostprijs IS NOT NULL THEN aantal ELSE 0 END) AS n,
+      SUM(CASE WHEN type = 'correctie' THEN aantal ELSE 0 END) AS zonder
+    FROM mutaties WHERE wijn_id = ? AND aantal > 0`).get(wijnId);
+  let waarde = r.waarde || 0, n = r.n || 0;
+  if (std != null && r.zonder > 0) { waarde += r.zonder * std; n += r.zonder; }
+  return n ? rond(waarde / n) : std;
 }
 
 // Eén mutatie boeken op een (wijn, locatie, eigenaar). Afboekingen mogen die voorraad niet negatief maken,
@@ -388,7 +399,7 @@ function intercompanyAfrekenen({ bedrijf_code, van, tot }) {
 }
 
 module.exports = {
-  Fout, rond, wijnOpSku, wijnOpslaan, skuVoorstel, prijsZetten, voorraad, boek, verkoop, reserveer, reserveringZetten, vrijgeven,
+  Fout, rond, zonderInkoop, wijnOpSku, wijnOpslaan, skuVoorstel, prijsZetten, voorraad, boek, verkoop, reserveer, reserveringZetten, vrijgeven,
   afboekenVerdeeld, overdracht, terugdraaien, inkoper, eigenaarVan, bedrijfOpCode, saldo, locatieOpCode,
   inkooporderAanmaken, inkooporder, inkoopOntvangen, factuurMaken, factuur, intercompanyAfrekenen, gemiddeldeKostprijs, vandaag,
 };
