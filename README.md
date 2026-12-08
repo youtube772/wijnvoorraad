@@ -118,6 +118,16 @@ Een Claude-artifact mag geen externe API aanroepen, maar kan wel een *connector*
 
 De sleutel staat in de URL, omdat een connector zonder OAuth geen headers meestuurt. Deel die URL dus niet. Gebruik voor productie bij voorkeur een aparte sleutel per app.
 
+### E-label scannen
+Bij een wijn, en bij een nieuwe wijn, staat de knop **E-label scannen**, onder *Allergenen en ingrediënten*.
+- Scan de QR-code met de camera of kies een foto ervan. Je kunt ook de link invullen.
+- De server haalt de e-labelpagina op en leest met vaste leesregels de gegevens eruit: ingrediënten, allergenen, voedingswaarden, alcohol, restsuiker, inhoud, bottelaar en bio-code. Ook de EAN, als die in een GS1-link staat. Er komt geen AI of externe dienst aan te pas.
+- De leesregels werken voor pagina's in het Nederlands, Engels, Frans, Italiaans, Spaans, Duits en Portugees.
+- Je ziet eerst een voorstel en vinkt aan wat je wilt overnemen. Daarna klik je op *Opslaan*.
+- Laadt een e-labelpagina zijn inhoud pas in de browser, dan vindt de server niets. Kopieer dan de tekst van het e-label op je telefoon en plak die in het venster.
+- Alleen openbare internetadressen worden opgehaald, nooit interne adressen.
+- De camera werkt alleen via https, zoals op Railway.
+
 ### Wijngegevens aanvullen met de Claude-app (beheer)
 Laat Claude in de Claude-app ontbrekende productinformatie opzoeken en invullen: allergenen, afsluiting, voedingswaarden, keurmerken, herkomst en de rest. Hiervoor is er een aparte beheer-connector met een eigen link (`/mcp/wvc_…`).
 

@@ -2,6 +2,7 @@
 import { CATEGORIEEN, BESCHERMD, SUIKERGEHALTE, AFSLUITINGEN, ALLERGENEN, KEURMERKEN, VOEDING, lijst as splits, energieSchatting, ontbrekend } from '../productinfo.js';
 import { html, zet, $, $$, api, gegevens, sessie, eur, getal, tijd, datum, wijnNaam, leesForm, bezig, meld, ga, herlaad, modal,
   KLEUREN, TYPE_LABEL } from '../lib.js';
+import { elabelKnop } from '../elabel.js';
 
 export async function lijst(el) {
   const wijnen = await api('/wijnen');
@@ -66,7 +67,7 @@ async function wijnForm(w = {}) {
       <label>Bottelaar / producent <small>(naam en plaats)</small><input name="bottelaar" value="${v('bottelaar')}" placeholder="bv. Castello di Ama, Gaiole in Chianti (IT)"></label>
       <label>Importeur <small>(verplicht bij wijn van buiten de EU)</small><input name="importeur" value="${v('importeur')}" placeholder="bv. Vinonair, Amsterdam"></label>
     </div></div>
-    <div class="groep"><h3>Allergenen en ingrediënten</h3><div class="velden">
+    <div class="groep"><h3>Allergenen en ingrediënten <button type="button" class="knop klein" id="elabelScan">E-label scannen</button></h3><div class="velden">
       <fieldset class="vol keuzes"><legend>Bevat</legend>${ALLERGENEN.map(([k, t]) => html`<label class="check"><input type="checkbox" name="al_${k}"
         ${splits(w.allergenen).includes(k) || (!w.id && !w.allergenen && k === 'sulfieten') ? 'checked' : ''}> ${t}</label>`)}</fieldset>
       <label class="vol">Ingrediëntenlijst<textarea name="ingredienten" placeholder="bv. Druiven, conserveermiddel: sulfieten, zuurteregelaar: wijnsteenzuur">${v('ingredienten')}</textarea></label>
@@ -177,7 +178,7 @@ export async function nieuw(el, vanSku) {
     <div class="kop"><div><h1>${vanSku ? 'Nieuwe jaargang' : 'Nieuwe wijn'}</h1>${vanSku ? html`<p class="sub">Gegevens overgenomen van ${vanSku}</p>` : ''}</div></div>
     <form class="kaart inhoud" id="f">${await wijnForm(basis)}
       <div class="formvoet"><a class="knop" href="#wijnen">Annuleren</a><button class="knop primair">Wijn opslaan</button></div></form>`);
-  skuVoorstel($('#f', el)); schatKnop($('#f', el));
+  skuVoorstel($('#f', el)); schatKnop($('#f', el)); elabelKnop($('#f', el));
   $('#f', el).addEventListener('submit', (e) => {
     e.preventDefault();
     bezig(e.submitter, async () => {
@@ -259,7 +260,7 @@ export async function detail(el, sku) {
       meld('Prijzen opgeslagen'); herlaad();
     });
   });
-  if ($('#gegevens', el)) schatKnop($('#gegevens', el));
+  if ($('#gegevens', el)) { schatKnop($('#gegevens', el)); elabelKnop($('#gegevens', el)); }
   $('#gegevens', el)?.addEventListener('submit', (e) => {
     e.preventDefault();
     bezig(e.submitter, async () => {

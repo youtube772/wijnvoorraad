@@ -87,6 +87,10 @@ api.get('/wijnen/:sku', h((req) => {
 }));
 // Voorstel voor een SKU terwijl je een nieuwe wijn invult
 api.get('/sku-voorstel', admin, h((req) => ({ sku: s.skuVoorstel(req.query) })));
+// E-label lezen (link achter de QR-code, of geplakte tekst): geeft een voorstel, slaat niets op
+api.post('/elabel', admin, async (req, res) => {
+  try { res.json(await require('./elabel').elabelLezen(req.body || {})); } catch (e) { fout(res, e); }
+});
 api.post('/wijnen', admin, h((req, res) => { res.status(201); return s.wijnOpslaan(req.body); }));
 api.patch('/wijnen/:sku', admin, h((req) => s.wijnOpslaan(req.body, s.wijnOpSku(req.params.sku).id)));
 api.put('/wijnen/:sku/prijzen/:bedrijf', admin, h((req) => {
@@ -263,6 +267,8 @@ const indexHtml = (() => {
     .replace(`src="/js/app.js"`, `src="/js/app.js?v=${v}"`);
 })();
 app.get(['/', '/index.html'], (req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.type('html').send(indexHtml); });
+// QR-lezer voor browsers zonder ingebouwde BarcodeDetector (o.a. iPhone)
+app.get('/vendor/jsQR.js', (req, res) => res.set('Cache-Control', 'public, max-age=604800').sendFile(require.resolve('jsqr/dist/jsQR.js')));
 app.use(express.static(PUBLIC, { setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache') }));
 
 if (require.main === module) {
