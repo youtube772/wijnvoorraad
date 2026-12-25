@@ -1,0 +1,9 @@
+<section class="wrap blok" id="lijkt-op" data-url="{{ routes.product_recommendations_url }}?section_id={{ section.id }}&product_id={{ product.id }}&limit=4">
+  {%- if recommendations.performed and recommendations.products_count > 0 -%}
+    <h2>{{ section.settings.titel | escape }}</h2>
+    <div class="raster">{% for product in recommendations.products %}{% render 'wijn-kaart', product: product %}{% endfor %}</div>
+  {%- endif -%}
+</section>
+{% schema %}
+{"name":"Lijkt op deze wijn","settings":[{"type":"text","id":"titel","label":"Titel","default":"Misschien ook iets voor jou"}],"presets":[{"name":"Lijkt op deze wijn"}]}
+{% endschema %}

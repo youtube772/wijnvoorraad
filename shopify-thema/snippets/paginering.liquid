@@ -1,0 +1,11 @@
+{%- doc -%}
+  Vorige/volgende-knoppen.
+  @param {object} paginate
+{%- enddoc -%}
+{%- if paginate.pages > 1 -%}
+  <nav class="paginering" aria-label="Pagina's">
+    {%- if paginate.previous -%}<a class="pil" href="{{ paginate.previous.url }}" rel="prev">← Vorige</a>{%- endif -%}
+    <span>Pagina {{ paginate.current_page }} van {{ paginate.pages }}</span>
+    {%- if paginate.next -%}<a class="pil" href="{{ paginate.next.url }}" rel="next">Volgende →</a>{%- endif -%}
+  </nav>
+{%- endif -%}

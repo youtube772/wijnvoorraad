@@ -109,6 +109,8 @@ Is er te weinig voorraad, dan krijg je `409` met een uitleg. Bij elke fout krijg
 
 Een betaalde Shopify-order wordt altijd geboekt, ook als de voorraad daardoor onder nul zakt. Dat zie je in het overzicht als *oversell*. Producten die het systeem niet kent, zoals cadeaubonnen, worden overgeslagen en in het antwoord vermeld.
 
+Het thema van de webshop staat in [`shopify-thema/`](shopify-thema/README.md).
+
 ### The Beverage Company (Claude-app) via MCP
 Een Claude-artifact mag geen externe API aanroepen, maar kan wel een *connector* van claude.ai gebruiken. Deze server heeft daarvoor een MCP-endpoint:
 

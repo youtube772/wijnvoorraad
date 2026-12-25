@@ -1,0 +1,4 @@
+{%- layout none -%}
+<!doctype html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cadeaubon – {{ shop.name }}</title>{{ 'thema.css' | asset_url | stylesheet_tag }}</head>
+<body><main class="binnenkort"><img src="{{ 'vinonair-logo.png' | asset_url }}" alt="{{ shop.name | escape }}" width="805" height="768"><h1>Cadeaubon van {{ gift_card.initial_value | money }}</h1>{% if gift_card.balance != gift_card.initial_value %}<p>Nog te besteden: {{ gift_card.balance | money }}</p>{% endif %}<p><b>{{ gift_card.code | format_code }}</b></p>{% if gift_card.expired or gift_card.enabled == false %}<p class="fout">Deze bon is niet meer geldig.</p>{% endif %}<a class="knop" href="{{ shop.url }}">Naar de winkel</a></main></body></html>

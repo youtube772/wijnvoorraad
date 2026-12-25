@@ -1,0 +1,52 @@
+{%- if section.blocks.size > 0 -%}
+<section class="wrap blok" id="proefpakketten">
+  <div class="blok-kop"><div><h2>{{ section.settings.titel | escape }}</h2><p>{{ section.settings.tekst | escape }}</p></div></div>
+  <div class="raster breed">
+    {%- for block in section.blocks -%}
+      {%- liquid
+        assign totaal = 0
+        assign compleet = true
+        assign ids = ''
+        for product in block.settings.wijnen
+          assign v = product.selected_or_first_available_variant
+          assign totaal = totaal | plus: v.price
+          if product.available == false
+            assign compleet = false
+          endif
+          assign ids = ids | append: v.id
+          unless forloop.last
+            assign ids = ids | append: ','
+          endunless
+        endfor
+      -%}
+      {%- if ids != '' -%}
+        <article class="pakket" {{ block.shopify_attributes }}>
+          <h3>{{ block.settings.titel | escape }}</h3>
+          <p>{{ block.settings.tekst | escape }}</p>
+          <div class="pakket-flessen">{% for product in block.settings.wijnen %}{% render 'wijn-beeld', product: product, breedte: 200 %}{% endfor %}</div>
+          <ul>{% for product in block.settings.wijnen %}<li><a href="{{ product.url }}">{{ product.title }}</a></li>{% endfor %}</ul>
+          <p class="prijs"><strong>{{ totaal | money }}</strong> <small>{{ block.settings.wijnen.count }} flessen</small></p>
+          {%- if compleet -%}
+            <button type="button" class="knop" data-voeg-toe="{{ ids }}" data-naam="{{ block.settings.titel | escape }}">Pakket in mandje</button>
+          {%- else -%}
+            <p class="stk uit">Tijdelijk niet compleet</p>
+          {%- endif -%}
+        </article>
+      {%- elsif request.design_mode -%}
+        <article class="pakket" {{ block.shopify_attributes }}><h3>{{ block.settings.titel | escape }}</h3><p class="let-op">Alleen zichtbaar voor jou: kies de wijnen voor dit pakket.</p></article>
+      {%- endif -%}
+    {%- endfor -%}
+  </div>
+</section>
+{%- endif -%}
+{% schema %}
+{"name":"Proefpakketten","settings":[
+  {"type":"text","id":"titel","label":"Titel","default":"Proefpakketten"},
+  {"type":"textarea","id":"tekst","label":"Tekst","default":"Drie wijnen rond één thema, om thuis naast elkaar te proeven of om cadeau te geven."}
+ ],
+ "blocks":[{"type":"pakket","name":"Pakket","settings":[
+  {"type":"text","id":"titel","label":"Titel","default":"Proefpakket"},
+  {"type":"textarea","id":"tekst","label":"Tekst"},
+  {"type":"product_list","id":"wijnen","label":"Wijnen","limit":6}]}],
+ "presets":[{"name":"Proefpakketten"}]}
+{% endschema %}

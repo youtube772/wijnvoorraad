@@ -1,0 +1,31 @@
+{%- doc -%}
+  Filters en sortering voor een collectie of zoekresultaat.
+  @param {object} bron - collection of search
+  @param {string} [zoekterm]
+  @param {string} wis_url
+{%- enddoc -%}
+{%- assign sortering = bron.sort_by | default: bron.default_sort_by -%}
+<form class="filters" data-filters>
+  {%- if zoekterm != blank -%}<input type="hidden" name="q" value="{{ zoekterm | escape }}"><input type="hidden" name="type" value="product">{%- endif -%}
+  <details class="filter-blok" data-filter-blok><summary>Filters</summary>
+    <div class="filter-groepen">
+    {%- for filter in bron.filters -%}
+      <fieldset><legend>{{ filter.label }}</legend>
+        {%- if filter.type == 'price_range' -%}
+          <div class="prijsveld">
+            <label>Van €<input type="number" min="0" name="{{ filter.min_value.param_name }}" value="{% if filter.min_value.value %}{{ filter.min_value.value | divided_by: 100 }}{% endif %}" placeholder="0"></label>
+            <label>tot €<input type="number" min="0" name="{{ filter.max_value.param_name }}" value="{% if filter.max_value.value %}{{ filter.max_value.value | divided_by: 100 }}{% endif %}" placeholder="{{ filter.range_max | divided_by: 100.0 | ceil }}"></label>
+          </div>
+        {%- else -%}
+          {%- for value in filter.values -%}
+            <label class="vink"><input type="checkbox" name="{{ value.param_name }}" value="{{ value.value | escape }}" {% if value.active %}checked{% endif %} {% if value.count == 0 and value.active == false %}disabled{% endif %}> {{ value.label }} <small>{{ value.count }}</small></label>
+          {%- endfor -%}
+        {%- endif -%}
+      </fieldset>
+    {%- endfor -%}
+    </div>
+  </details>
+  <label class="sorteer">Sorteer <select name="sort_by">{% for optie in bron.sort_options %}<option value="{{ optie.value }}" {% if optie.value == sortering %}selected{% endif %}>{{ optie.name }}</option>{% endfor %}</select></label>
+  <noscript><button class="knop-licht">Toepassen</button></noscript>
+  <a class="tekstlink" href="{{ wis_url }}">Wis filters</a>
+</form>

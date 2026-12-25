@@ -1,0 +1,13 @@
+<section class="wrap blok">
+  <div class="blok-kop"><div><h2>{{ section.settings.titel | escape }}</h2>{% if section.settings.tekst != blank %}<p>{{ section.settings.tekst | escape }}</p>{% endif %}</div></div>
+  <div class="tegels">
+    {%- for block in section.blocks -%}
+      <a href="{{ block.settings.url }}" {{ block.shopify_attributes }}><b>{{ block.settings.titel | escape }}</b><span>{{ block.settings.tekst | escape }}</span></a>
+    {%- endfor -%}
+  </div>
+</section>
+{% schema %}
+{"name":"Tegels","settings":[{"type":"text","id":"titel","label":"Titel","default":"Kies op soort"},{"type":"text","id":"tekst","label":"Tekst"}],
+ "blocks":[{"type":"tegel","name":"Tegel","settings":[{"type":"text","id":"titel","label":"Titel"},{"type":"text","id":"tekst","label":"Tekst"},{"type":"url","id":"url","label":"Link"}]}],
+ "presets":[{"name":"Tegels"}]}
+{% endschema %}

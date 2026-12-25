@@ -1,0 +1,18 @@
+{
+  "sections": {
+    "main": {
+      "type": "main-product",
+      "settings": {}
+    },
+    "lijkt-op": {
+      "type": "lijkt-op",
+      "settings": {
+        "titel": "Misschien ook iets voor jou"
+      }
+    }
+  },
+  "order": [
+    "main",
+    "lijkt-op"
+  ]
+}

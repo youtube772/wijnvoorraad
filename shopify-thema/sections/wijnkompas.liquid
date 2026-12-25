@@ -1,0 +1,9 @@
+<section class="wrap blok eerste smal">
+  <p class="boven">Wijnkompas</p>
+  <div id="kompas" aria-live="polite"><h1>{{ section.settings.titel | escape }}</h1><p class="laden">De vragen worden geladen…</p></div>
+  <noscript><p>Het wijnkompas werkt alleen met JavaScript. <a href="{{ routes.all_products_collection_url }}">Bekijk alle wijnen</a>.</p></noscript>
+</section>
+<script src="{{ 'advies.js' | asset_url }}" defer></script>
+{% schema %}
+{"name":"Wijnkompas","settings":[{"type":"text","id":"titel","label":"Titel","default":"Vier vragen, drie wijnen"}],"presets":[{"name":"Wijnkompas"}]}
+{% endschema %}

@@ -1,0 +1,11 @@
+{
+  "sections": {
+    "kompas": {
+      "type": "wijnkompas",
+      "settings": {}
+    }
+  },
+  "order": [
+    "kompas"
+  ]
+}

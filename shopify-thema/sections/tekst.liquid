@@ -1,0 +1,7 @@
+<section class="wrap blok smal">
+  {%- if section.settings.titel != blank -%}<h2>{{ section.settings.titel | escape }}</h2>{%- endif -%}
+  <div class="rte">{{ section.settings.tekst }}</div>
+</section>
+{% schema %}
+{"name":"Tekst","settings":[{"type":"text","id":"titel","label":"Titel"},{"type":"richtext","id":"tekst","label":"Tekst","default":"<p>Vertel hier iets over Vinonair.</p>"}],"presets":[{"name":"Tekst"}]}
+{% endschema %}

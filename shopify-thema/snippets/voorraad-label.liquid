@@ -1,0 +1,12 @@
+{%- doc -%}
+  Voorraadlabel: uitverkocht, bijna op of op voorraad.
+  @param {product} product
+{%- enddoc -%}
+{%- assign v = product.selected_or_first_available_variant -%}
+{%- if product.available == false -%}
+  <span class="stk uit">Uitverkocht</span>
+{%- elsif v.inventory_management == 'shopify' and v.inventory_policy == 'deny' and v.inventory_quantity <= 6 -%}
+  <span class="stk laag">Nog {{ v.inventory_quantity }} {% if v.inventory_quantity == 1 %}fles{% else %}flessen{% endif %}</span>
+{%- else -%}
+  <span class="stk in">Op voorraad</span>
+{%- endif -%}

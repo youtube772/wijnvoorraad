@@ -1,0 +1,24 @@
+<section class="wrap blok eerste">
+  <h1>{% if search.performed %}Zoekresultaten voor ‘{{ search.terms | escape }}’{% else %}Zoeken{% endif %}</h1>
+  {%- if search.performed -%}
+    {%- paginate search.results by 24 -%}
+      {%- if search.results_count > 0 -%}
+        {%- assign wis = routes.search_url | append: '?type=product&q=' | append: search.terms | url_escape -%}
+        {% render 'filters', bron: search, zoekterm: search.terms, wis_url: wis %}
+        <p class="telling">{{ search.results_count }} gevonden</p>
+        <div class="raster">
+          {%- for item in search.results -%}
+            {%- if item.object_type == 'product' -%}{% render 'wijn-kaart', product: item %}{%- else -%}<article class="kaart"><a href="{{ item.url }}"><h3>{{ item.title }}</h3></a></article>{%- endif -%}
+          {%- endfor -%}
+        </div>
+        {% render 'paginering', paginate: paginate %}
+      {%- else -%}
+        <p class="leeg">Niets gevonden. Probeer een druif, een land of een andere schrijfwijze.</p>
+        <a class="knop" href="{{ routes.all_products_collection_url }}">Bekijk alle wijnen</a>
+      {%- endif -%}
+    {%- endpaginate -%}
+  {%- endif -%}
+</section>
+{% schema %}
+{"name":"Zoeken"}
+{% endschema %}

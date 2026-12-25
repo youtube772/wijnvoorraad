@@ -1,0 +1,28 @@
+<section class="wrap blok eerste smal">
+  <h1>{{ page.title | default: 'Overeenkomst herroepen' }}</h1>
+  <div class="rte">{% if page.content != blank %}{{ page.content }}{% else %}{{ section.settings.uitleg }}{% endif %}</div>
+  {%- form 'contact', class: 'formulier', id: 'herroepen' -%}
+    {%- if form.posted_successfully? -%}
+      <div class="goed"><p><b>We hebben je herroeping ontvangen op {{ 'now' | date: '%d-%m-%Y om %H:%M' }}.</b></p><p>Je krijgt een ontvangstbevestiging per e-mail.</p></div>
+    {%- else -%}
+      {%- if form.errors -%}<div class="fout">{{ form.errors | default_errors }}</div>{%- endif -%}
+      <input type="hidden" name="contact[Onderwerp]" value="HERROEPING">
+      <div data-stap-een>
+        <label>Naam<input name="contact[name]" autocomplete="name" required value="{{ customer.name | escape }}"></label>
+        <label>E-mailadres voor de ontvangstbevestiging<input type="email" name="contact[email]" autocomplete="email" required value="{{ customer.email | escape }}"></label>
+        <label>Bestelnummer<input name="contact[Bestelnummer]" required></label>
+        <label>Wat wil je herroepen?<textarea name="contact[body]" rows="3" required>De hele bestelling</textarea></label>
+        <button type="button" class="knop" data-controleer>Verder</button>
+      </div>
+      <div data-stap-twee hidden>
+        <h2>Klopt dit?</h2>
+        <dl class="feiten" data-overzicht></dl>
+        <div class="knoppen"><button class="knop groot">Herroeping bevestigen</button><button type="button" class="tekstlink" data-terug>Aanpassen</button></div>
+      </div>
+      <noscript><button class="knop groot">Herroeping bevestigen</button></noscript>
+    {%- endif -%}
+  {%- endform -%}
+</section>
+{% schema %}
+{"name":"Herroepen","settings":[{"type":"richtext","id":"uitleg","label":"Uitleg","default":"<p>Je kunt je aankoop binnen 14 dagen na ontvangst herroepen, zonder reden op te geven.</p>"}]}
+{% endschema %}

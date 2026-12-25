@@ -1,0 +1,4 @@
+<article class="wrap blok eerste smal"><h1>{{ article.title }}</h1><p class="klein">{{ article.published_at | date: '%d-%m-%Y' }}</p>{% if article.image %}{{ article.image | image_url: width: 1400 | image_tag }}{% endif %}<div class="rte">{{ article.content }}</div></article>
+{% schema %}
+{"name":"Artikel"}
+{% endschema %}

@@ -1,0 +1,9 @@
+{%- doc -%}
+  Eén wijn als JSON voor het wijnkompas en 'wijn bij je gerecht'.
+  @param {product} product
+{%- enddoc -%}
+{%- liquid
+  assign m = product.metafields.wijn
+  assign v = product.selected_or_first_available_variant
+-%}
+{"id":{{ v.id | json }},"naam":{{ product.title | json }},"url":{{ product.url | json }},"prijs":{{ v.price | json }},"soort":{{ product.type | downcase | json }},"producent":{{ product.vendor | json }},"land":{{ m.land.value | default: '' | json }},"regio":{{ m.regio.value | default: '' | json }},"druiven":{{ m.druiven.value | default: '' | json }},"tonen":{{ m.tonen.value | default: '' | json }},"gerechten":{{ m.gerechten.value | default: '' | json }},"score":{{ m.score.value | default: '' | json }},"foto":{% if product.featured_image %}{{ product.featured_image | image_url: width: 240 | json }}{% else %}null{% endif %},"smaak":{"body":{{ m.body.value | default: 0 }},"fris":{{ m.fris.value | default: 0 }},"tannine":{{ m.tannine.value | default: 0 }},"fruit":{{ m.fruit.value | default: 0 }},"hout":{{ m.hout.value | default: 0 }},"kruid":{{ m.kruid.value | default: 0 }},"mineraal":{{ m.mineraal.value | default: 0 }},"afdronk":{{ m.afdronk.value | default: 0 }}}}

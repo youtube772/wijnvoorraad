@@ -1,0 +1,9 @@
+<section class="wrap blok eerste"><h1>{{ blog.title }}</h1>
+  {%- paginate blog.articles by 12 -%}
+    <div class="tegels">{% for article in blog.articles %}<a href="{{ article.url }}"><b>{{ article.title }}</b><span>{{ article.excerpt_or_content | strip_html | truncatewords: 24 }}</span></a>{% endfor %}</div>
+    {% render 'paginering', paginate: paginate %}
+  {%- endpaginate -%}
+</section>
+{% schema %}
+{"name":"Blog"}
+{% endschema %}

@@ -1,0 +1,20 @@
+<section class="wrap blok eerste smal">
+  <p class="boven">Wijn bij je gerecht</p>
+  <h1>{{ section.settings.titel | escape }}</h1>
+  <p>{{ section.settings.tekst | escape }}</p>
+  <form id="gerecht" class="formulier">
+    <label for="gerecht-tekst">Gerecht of recept</label>
+    <textarea id="gerecht-tekst" rows="4" maxlength="8000" required placeholder="Bijvoorbeeld: risotto met paddenstoelen en parmezaan"></textarea>
+    <p class="chips">{% assign ideeen = section.settings.voorbeelden | newline_to_br | split: '<br />' %}{% for i in ideeen %}{% assign idee = i | strip %}{% if idee != blank %}<button type="button" class="chip" data-idee="{{ idee | escape }}">{{ idee | escape }}</button>{% endif %}{% endfor %}</p>
+    <button class="knop">Zoek passende wijnen</button>
+  </form>
+  <div id="gerecht-uit" aria-live="polite"></div>
+</section>
+<script src="{{ 'advies.js' | asset_url }}" defer></script>
+{% schema %}
+{"name":"Wijn bij je gerecht","settings":[
+  {"type":"text","id":"titel","label":"Titel","default":"Wat ga je eten?"},
+  {"type":"textarea","id":"tekst","label":"Tekst","default":"Beschrijf je gerecht of plak het recept. Je krijgt wijnen die we op voorraad hebben en die erbij passen."},
+  {"type":"textarea","id":"voorbeelden","label":"Voorbeelden, één per regel","default":"Risotto met paddenstoelen\nThaise groene curry met kip\nZalm uit de oven met dille\nOesters en mosselen\nLamsrack met rozemarijn\nChocoladetaart"}
+],"presets":[{"name":"Wijn bij je gerecht"}]}
+{% endschema %}

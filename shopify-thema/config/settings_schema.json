@@ -1,0 +1,23 @@
+[
+  {"name":"theme_info","theme_name":"Vinonair","theme_version":"1.0.0","theme_author":"Vinonair","theme_documentation_url":"https://vinonair.nl","theme_support_url":"https://vinonair.nl"},
+  {"name":"Merk","settings":[
+    {"type":"image_picker","id":"favicon","label":"Favicon","info":"Leeg: het Vinonair-beeldmerk"},
+    {"type":"font_picker","id":"lettertype","label":"Lettertype","default":"open_sans_n4"}
+  ]},
+  {"name":"Bedrijfsgegevens","settings":[
+    {"type":"paragraph","content":"Wettelijk verplicht op de site. Ze staan in de voettekst en op de contactpagina."},
+    {"type":"text","id":"bedrijf_naam","label":"Handelsnaam en rechtsvorm"},
+    {"type":"textarea","id":"bedrijf_adres","label":"Vestigingsadres"},
+    {"type":"text","id":"bedrijf_kvk","label":"KvK-nummer"},
+    {"type":"text","id":"bedrijf_btw","label":"Btw-id"},
+    {"type":"text","id":"bedrijf_email","label":"E-mailadres"},
+    {"type":"text","id":"bedrijf_telefoon","label":"Telefoonnummer"}
+  ]},
+  {"name":"Social media","settings":[
+    {"type":"url","id":"social_instagram","label":"Instagram"},
+    {"type":"url","id":"social_facebook","label":"Facebook"}
+  ]},
+  {"name":"Winkelmandje","settings":[
+    {"type":"text","id":"verzend_tekst","label":"Tekst over verzending","default":"Verzendkosten zie je bij het afrekenen."}
+  ]}
+]

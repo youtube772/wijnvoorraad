@@ -1,0 +1,14 @@
+<section class="wrap blok smal">
+  {%- form 'contact', class: 'formulier' -%}
+    {%- if form.posted_successfully? -%}<p class="goed">Bedankt, we hebben je bericht ontvangen.</p>{%- endif -%}
+    {%- if form.errors -%}<div class="fout">{{ form.errors | default_errors }}</div>{%- endif -%}
+    <label>Naam<input name="contact[name]" autocomplete="name" required value="{{ form.name | escape }}"></label>
+    <label>E-mailadres<input type="email" name="contact[email]" autocomplete="email" required value="{{ form.email | escape }}"></label>
+    <label>Bestelnummer (als je dat hebt)<input name="contact[Bestelnummer]"></label>
+    <label>Je vraag<textarea name="contact[body]" rows="6" required>{{ form.body | escape }}</textarea></label>
+    <button class="knop">Versturen</button>
+  {%- endform -%}
+</section>
+{% schema %}
+{"name":"Contactformulier","presets":[{"name":"Contactformulier"}]}
+{% endschema %}

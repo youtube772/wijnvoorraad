@@ -1,0 +1,25 @@
+{%- doc -%}
+  Kaart van één wijn in een raster.
+  @param {product} product
+{%- enddoc -%}
+{%- liquid
+  assign m = product.metafields.wijn
+  assign v = product.selected_or_first_available_variant
+  assign tonen = m.tonen.value | default: '' | split: ','
+-%}
+<article class="kaart">
+  <a class="kaart-link" href="{{ product.url }}">
+    <div class="plank">{% render 'wijn-beeld', product: product %}</div>
+    <div class="kaart-tekst">
+      <h3>{{ product.title }}</h3>
+      <p class="sub">{{ product.vendor }}{% if m.land.value != blank %} · {{ m.land.value }}{% endif %}{% if m.jaargang.value != blank %} · {{ m.jaargang.value }}{% endif %}</p>
+      {%- if m.score.value != blank -%}<span class="label vol">★ {{ m.score.value }}</span>{%- elsif m.keurmerken.value contains 'iologisch' -%}<span class="label">Bio</span>{%- endif -%}
+      {%- if tonen.size > 0 -%}<p class="tonen">{% for t in tonen limit: 4 %}{{ t | strip }}{% unless forloop.last %} · {% endunless %}{% endfor %}</p>{%- endif -%}
+      {% render 'prijs', variant: v %}
+      {% render 'voorraad-label', product: product %}
+    </div>
+  </a>
+  {%- if product.available and product.has_only_default_variant -%}
+    <button type="button" class="knop-licht" data-voeg-toe="{{ v.id }}" data-naam="{{ product.title | escape }}">In mandje<span class="sr">: {{ product.title }}</span></button>
+  {%- endif -%}
+</article>

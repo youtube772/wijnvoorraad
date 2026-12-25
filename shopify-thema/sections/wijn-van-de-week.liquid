@@ -1,0 +1,25 @@
+{%- assign product = section.settings.product -%}
+{%- if product != blank -%}
+<section class="wrap blok">
+  <div class="week">
+    <a class="week-beeld" href="{{ product.url }}" aria-label="{{ product.title | escape }}">{% render 'wijn-beeld', product: product, breedte: 700 %}</a>
+    <div>
+      <p class="boven">{{ section.settings.boven | escape }}</p>
+      <h2>{{ product.title }}</h2>
+      <p class="sub">{{ product.vendor }}{% if product.metafields.wijn.regio.value != blank %} · {{ product.metafields.wijn.regio.value }}{% endif %}</p>
+      <div class="rte">{% if section.settings.verhaal != blank %}{{ section.settings.verhaal }}{% else %}{{ product.description | strip_html | truncatewords: 60 }}{% endif %}</div>
+      {% render 'prijs', variant: product.selected_or_first_available_variant %}
+      <div class="knoppen"><a class="knop" href="{{ product.url }}">Bekijk deze wijn</a></div>
+    </div>
+  </div>
+</section>
+{%- elsif request.design_mode -%}
+  <p class="wrap let-op">Alleen zichtbaar voor jou: kies de wijn van de week.</p>
+{%- endif -%}
+{% schema %}
+{"name":"Wijn van de week","settings":[
+  {"type":"text","id":"boven","label":"Kleine tekst","default":"Wijn van de week"},
+  {"type":"product","id":"product","label":"Wijn"},
+  {"type":"richtext","id":"verhaal","label":"Verhaal","info":"Leeg: de omschrijving van de wijn"}
+],"presets":[{"name":"Wijn van de week"}]}
+{% endschema %}

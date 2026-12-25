@@ -1,0 +1,93 @@
+{%- liquid
+  assign m = product.metafields.wijn
+  assign v = product.selected_or_first_available_variant
+  assign staffel = m.staffel.value | default: '' | split: ','
+-%}
+<section class="wrap product">
+  <nav class="kruimel" aria-label="Kruimelpad"><a href="{{ routes.root_url }}">Home</a> / <a href="{{ routes.all_products_collection_url }}">Alle wijnen</a> / <span>{{ product.title }}</span></nav>
+  <div class="product-rij">
+    <div class="product-beeld">
+      <div class="plank">{% render 'wijn-beeld', product: product, breedte: 1000, direct: true %}</div>
+      {%- if product.images.size > 1 -%}
+        <div class="meer-beeld">{% for image in product.images offset: 1 %}<a href="{{ image | image_url: width: 1600 }}">{{ image | image_url: width: 200 | image_tag: loading: 'lazy' }}</a>{% endfor %}</div>
+      {%- endif -%}
+    </div>
+    <div>
+      <p class="boven">{{ product.type }}</p>
+      <h1>{{ product.title }}</h1>
+      <p class="sub">{{ product.vendor }}{% if m.regio.value != blank %} · {{ m.regio.value }}{% endif %}{% if m.land.value != blank %}, {{ m.land.value }}{% endif %}{% if m.jaargang.value != blank %} · {{ m.jaargang.value }}{% endif %}</p>
+      {%- if m.score.value != blank -%}<span class="label vol">★ {{ m.score.value }}</span>{%- endif -%}
+      <div class="product-prijs">{% render 'prijs', variant: v %} <small>per fles, inclusief btw</small></div>
+      {% render 'voorraad-label', product: product %}
+      {%- form 'product', product, id: 'koop', class: 'koop' -%}
+        {%- if product.has_only_default_variant -%}
+          <input type="hidden" name="id" value="{{ v.id }}">
+        {%- else -%}
+          <label>Uitvoering <select name="id">{% for variant in product.variants %}<option value="{{ variant.id }}" {% if variant.id == v.id %}selected{% endif %} {% unless variant.available %}disabled{% endunless %}>{{ variant.title }} – {{ variant.price | money | strip_html }}</option>{% endfor %}</select></label>
+        {%- endif -%}
+        {%- if staffel.size > 0 -%}
+          <div class="staffel" data-staffel="{{ m.staffel.value | escape }}" data-prijs="{{ v.price }}">
+            <p><b>Voordeel per aantal</b></p>
+            {%- for trede in staffel -%}
+              {%- liquid
+                assign deel = trede | split: ':'
+                assign aantal = deel[0] | strip | plus: 0
+                assign procent = deel[1] | strip | plus: 0
+                assign rest = 100 | minus: procent
+                assign per_fles = v.price | times: rest | divided_by: 100.0 | round
+              -%}
+              <button type="button" data-aantal="{{ aantal }}"><span>Vanaf {{ aantal }} flessen</span><span>{{ per_fles | money }} per fles</span><b>−{{ procent }}%</b></button>
+            {%- endfor -%}
+          </div>
+        {%- endif -%}
+        <div class="koop-rij">
+          <div class="aantal"><button type="button" data-stap="-1" aria-label="Eén minder">−</button><input type="number" name="quantity" value="1" min="1" inputmode="numeric" aria-label="Aantal flessen"><button type="button" data-stap="1" aria-label="Eén meer">+</button></div>
+          <button type="submit" class="knop groot" {% unless product.available %}disabled{% endunless %}>{% if product.available %}In mandje{% else %}Uitverkocht{% endif %}</button>
+        </div>
+        <p class="totaal" id="totaal" aria-live="polite"></p>
+      {%- endform -%}
+      {%- if section.settings.levering != blank -%}<p class="klein">{{ section.settings.levering | escape }}</p>{%- endif -%}
+      <p class="klein">Alleen voor 18 jaar en ouder. De bezorger controleert je leeftijd.</p>
+    </div>
+  </div>
+
+  <div class="product-info">
+    <section><h2>Over deze wijn</h2><div class="rte">{{ product.description }}</div>
+      {%- assign tonen = m.tonen.value | default: '' | split: ',' -%}
+      {%- if tonen.size > 0 -%}<h3>Je proeft</h3><p class="tags">{% for t in tonen %}<span>{{ t | strip }}</span>{% endfor %}</p>{%- endif -%}
+      {%- assign gerechten = m.gerechten.value | default: '' | split: ',' -%}
+      {%- if gerechten.size > 0 or m.spijs.value != blank -%}<h3>Lekker bij</h3>{% if m.spijs.value != blank %}<p>{{ m.spijs.value | escape }}</p>{% endif %}<p class="tags">{% for g in gerechten %}<span>{{ g | strip }}</span>{% endfor %}</p>{%- endif -%}
+    </section>
+    {%- if m.body.value > 0 -%}
+      <section><h2>Smaakprofiel</h2><dl class="profiel">
+        {%- assign assen = 'Body:body,Frisheid:fris,Tannine:tannine,Fruit:fruit,Hout:hout,Kruidigheid:kruid,Mineraliteit:mineraal,Afdronk:afdronk' | split: ',' -%}
+        {%- for as in assen -%}
+          {%- assign d = as | split: ':' -%}{%- assign sleutel = d[1] -%}{%- assign waarde = m[sleutel].value | default: 0 -%}
+          {%- if waarde > 0 -%}<div><dt>{{ d[0] }}</dt><dd><span class="bollen" aria-hidden="true">{% for i in (1..5) %}<i{% if i <= waarde %} class="aan"{% endif %}></i>{% endfor %}</span><span class="sr">{{ waarde }} van 5</span></dd></div>{%- endif -%}
+        {%- endfor -%}
+      </dl></section>
+    {%- endif -%}
+    <section><h2>Wijnfeiten</h2><dl class="feiten">
+      <div><dt>Producent</dt><dd>{{ product.vendor }}</dd></div>
+      {%- assign feiten = 'Druiven:druiven,Herkomstbenaming:herkomstbenaming,Jaargang:jaargang,Rijping:rijping,Afsluiting:afsluiting,Serveertemperatuur:serveertemperatuur,Bewaren:bewaren,Keurmerken:keurmerken' | split: ',' -%}
+      {%- for f in feiten -%}{%- assign d = f | split: ':' -%}{%- assign sleutel = d[1] -%}{%- if m[sleutel].value != blank -%}<div><dt>{{ d[0] }}</dt><dd>{{ m[sleutel].value | escape }}</dd></div>{%- endif -%}{%- endfor -%}
+    </dl></section>
+    <section><h2>Etiket en allergenen</h2><dl class="feiten">
+      {%- assign ontbreekt = '' -%}
+      {%- assign etiket = 'Categorie:categorie,Alcohol:alcohol,Inhoud:inhoud,Allergenen:allergenen,Ingrediënten:ingredienten,Energie per 100 ml:energie,Voedingswaarde per 100 ml:voedingswaarde,Bottelaar:bottelaar,Importeur:importeur,Suikergehalte:suikergehalte' | split: ',' -%}
+      {%- assign verplicht = 'categorie,alcohol,inhoud,allergenen,ingredienten,energie,bottelaar' | split: ',' -%}
+      {%- for f in etiket -%}
+        {%- assign d = f | split: ':' -%}{%- assign sleutel = d[1] -%}
+        {%- if m[sleutel].value != blank -%}<div><dt>{{ d[0] }}</dt><dd>{% if sleutel == 'allergenen' %}<b>{{ m[sleutel].value | escape }}</b>{% else %}{{ m[sleutel].value | escape | newline_to_br }}{% endif %}</dd></div>
+        {%- elsif verplicht contains sleutel -%}{%- assign ontbreekt = ontbreekt | append: d[0] | append: ', ' -%}{%- endif -%}
+      {%- endfor -%}
+      {%- if m.e_label.value != blank -%}<div><dt>E-label</dt><dd><a href="{{ m.e_label.value }}" rel="noopener">Volledige etiketinformatie</a></dd></div>{%- endif -%}
+    </dl>
+    {%- if request.design_mode and ontbreekt != '' -%}<p class="let-op">Alleen zichtbaar voor jou: deze verplichte gegevens ontbreken nog: {{ ontbreekt | remove_last: ', ' }}. Zet de wijn pas online als ze zijn ingevuld.</p>{%- endif -%}
+    <p class="klein">Het etiket op de fles is leidend.</p></section>
+  </div>
+</section>
+<script type="application/ld+json">{{ product | structured_data }}</script>
+{% schema %}
+{"name":"Product","settings":[{"type":"text","id":"levering","label":"Tekst over levering"}]}
+{% endschema %}

@@ -1,0 +1,42 @@
+<footer class="voet">
+  <div class="wrap voet-raster">
+    <div>
+      <h2>{{ settings.bedrijf_naam | default: shop.name | escape }}</h2>
+      {%- if settings.bedrijf_adres != blank -%}<p>{{ settings.bedrijf_adres | escape | newline_to_br }}</p>{%- endif -%}
+      <p>
+        {%- if settings.bedrijf_email != blank -%}<a href="mailto:{{ settings.bedrijf_email | escape }}">{{ settings.bedrijf_email | escape }}</a><br>{%- endif -%}
+        {%- if settings.bedrijf_telefoon != blank -%}<a href="tel:{{ settings.bedrijf_telefoon | remove: ' ' | remove: '-' | escape }}">{{ settings.bedrijf_telefoon | escape }}</a>{%- endif -%}
+      </p>
+      <p>{% if settings.bedrijf_kvk != blank %}KvK {{ settings.bedrijf_kvk | escape }}<br>{% endif %}{% if settings.bedrijf_btw != blank %}Btw {{ settings.bedrijf_btw | escape }}{% endif %}</p>
+      {%- if request.design_mode -%}
+        {%- if settings.bedrijf_adres == blank or settings.bedrijf_kvk == blank or settings.bedrijf_btw == blank or settings.bedrijf_email == blank or settings.bedrijf_telefoon == blank -%}
+          <p class="let-op">Alleen zichtbaar voor jou: vul de verplichte bedrijfsgegevens aan bij Thema-instellingen → Bedrijfsgegevens.</p>
+        {%- endif -%}
+      {%- endif -%}
+    </div>
+    {%- if section.settings.menu.links.size > 0 -%}
+      <nav aria-label="Voettekst"><h2>Klantenservice</h2><ul>{% for link in section.settings.menu.links %}<li><a href="{{ link.url }}">{{ link.title }}</a></li>{% endfor %}</ul></nav>
+    {%- endif -%}
+    <nav aria-label="Voorwaarden"><h2>Voorwaarden</h2><ul>
+      {%- for policy in shop.policies -%}<li><a href="{{ policy.url }}">{{ policy.title }}</a></li>{%- endfor -%}
+    </ul>
+    {%- if section.settings.herroepen_url != blank -%}<a class="knop-licht" href="{{ section.settings.herroepen_url }}">{{ section.settings.herroepen_tekst | escape }}</a>{%- endif -%}</nav>
+    {%- if settings.social_instagram != blank or settings.social_facebook != blank -%}
+      <div><h2>Volg ons</h2><ul>
+        {%- if settings.social_instagram != blank -%}<li><a href="{{ settings.social_instagram }}" rel="noopener">Instagram</a></li>{%- endif -%}
+        {%- if settings.social_facebook != blank -%}<li><a href="{{ settings.social_facebook }}" rel="noopener">Facebook</a></li>{%- endif -%}
+      </ul></div>
+    {%- endif -%}
+  </div>
+  <div class="wrap voet-onder">
+    <p class="achttien"><b>18+</b><span>Geen 18, geen alcohol. Wij verkopen geen alcohol aan personen onder de 18 jaar. Je leeftijd wordt gecontroleerd bij het bestellen en bij de bezorging.</span></p>
+    <p class="betaal">{% for type in shop.enabled_payment_types %}{{ type | payment_type_svg_tag }}{% endfor %}</p>
+  </div>
+</footer>
+{% schema %}
+{"name":"Voet","settings":[
+  {"type":"link_list","id":"menu","label":"Menu klantenservice","default":"footer"},
+  {"type":"text","id":"herroepen_tekst","label":"Tekst herroepingsknop","default":"Overeenkomst hier herroepen"},
+  {"type":"url","id":"herroepen_url","label":"Pagina voor herroepen"}
+]}
+{% endschema %}

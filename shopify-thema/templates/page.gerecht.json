@@ -1,0 +1,11 @@
+{
+  "sections": {
+    "gerecht": {
+      "type": "gerecht",
+      "settings": {}
+    }
+  },
+  "order": [
+    "gerecht"
+  ]
+}

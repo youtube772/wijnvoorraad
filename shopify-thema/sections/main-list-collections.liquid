@@ -1,0 +1,4 @@
+<section class="wrap blok eerste"><h1>Collecties</h1><div class="tegels">{% for collection in collections %}<a href="{{ collection.url }}"><b>{{ collection.title }}</b><span>{{ collection.products_count }} wijnen</span></a>{% endfor %}</div></section>
+{% schema %}
+{"name":"Alle collecties"}
+{% endschema %}

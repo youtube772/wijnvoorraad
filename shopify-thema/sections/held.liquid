@@ -1,0 +1,37 @@
+<section class="held">
+  <div class="wrap held-rij">
+    <div>
+      {%- if section.settings.boven != blank -%}<p class="boven">{{ section.settings.boven | escape }}</p>{%- endif -%}
+      <h1>{{ section.settings.titel | escape }}</h1>
+      <p>{{ section.settings.tekst | escape }}</p>
+      <div class="knoppen">
+        {%- if section.settings.knop1 != blank -%}<a class="knop groot" href="{{ section.settings.knop1_url }}">{{ section.settings.knop1 | escape }}</a>{%- endif -%}
+        {%- if section.settings.knop2 != blank -%}<a class="tekstlink" href="{{ section.settings.knop2_url }}">{{ section.settings.knop2 | escape }}</a>{%- endif -%}
+      </div>
+    </div>
+    {%- if section.settings.beeld -%}
+      {{ section.settings.beeld | image_url: width: 1000 | image_tag: loading: 'eager', fetchpriority: 'high', class: 'held-beeld' }}
+    {%- else -%}
+      <img class="held-beeld logo-beeld" src="{{ 'vinonair-logo.png' | asset_url }}" alt="Logo van Vinonair: wijnfles, druiventros en glas in een netwerk van koperen lijnen" width="805" height="768" fetchpriority="high">
+    {%- endif -%}
+  </div>
+  {%- if section.blocks.size > 0 -%}
+    <nav class="wrap paden" aria-label="Help mij kiezen">
+      {%- for block in section.blocks -%}
+        <a href="{{ block.settings.url }}" {{ block.shopify_attributes }}><b>{{ block.settings.titel | escape }}</b><span>{{ block.settings.tekst | escape }}</span></a>
+      {%- endfor -%}
+    </nav>
+  {%- endif -%}
+</section>
+{% schema %}
+{"name":"Openingsbeeld","settings":[
+  {"type":"text","id":"boven","label":"Kleine tekst","default":"Je gids door wijnland"},
+  {"type":"text","id":"titel","label":"Titel","default":"De juiste wijn, zonder eindeloos zoeken"},
+  {"type":"textarea","id":"tekst","label":"Tekst"},
+  {"type":"text","id":"knop1","label":"Knop"},{"type":"url","id":"knop1_url","label":"Link van de knop"},
+  {"type":"text","id":"knop2","label":"Tweede link"},{"type":"url","id":"knop2_url","label":"Adres van de tweede link"},
+  {"type":"image_picker","id":"beeld","label":"Foto","info":"Leeg: het logo"}
+ ],
+ "blocks":[{"type":"pad","name":"Wegwijzer","limit":4,"settings":[{"type":"text","id":"titel","label":"Titel"},{"type":"text","id":"tekst","label":"Tekst"},{"type":"url","id":"url","label":"Link"}]}],
+ "presets":[{"name":"Openingsbeeld"}]}
+{% endschema %}

@@ -1,0 +1,44 @@
+{%- doc -%}
+  Productfoto, of een getekende fles in de kleur van de wijn als er nog geen foto is.
+  @param {product} product
+  @param {number} [breedte] - grootste breedte van de foto in pixels
+  @param {boolean} [direct] - true: niet lazy laden
+{%- enddoc -%}
+{%- liquid
+  assign b = breedte | default: 400
+  assign laden = 'lazy'
+  if direct
+    assign laden = 'eager'
+  endif
+  assign half = b | divided_by: 2
+-%}
+{%- if product.featured_image -%}
+  {%- capture maten -%}{{ half }}, {{ b }}{%- endcapture -%}
+  {{ product.featured_image | image_url: width: b | image_tag: loading: laden, widths: maten, sizes: '(min-width: 700px) 300px, 45vw', class: 'fles-foto' }}
+{%- else -%}
+  {%- liquid
+    assign soort = product.type | downcase
+    assign vul = '#e3c96a'
+    assign dek = '.55'
+    assign y = 116
+    case soort
+      when 'rood'
+        assign vul = '#7a1630'
+        assign dek = '.75'
+        assign y = 70
+      when 'rosé'
+        assign vul = '#e89aa8'
+      when 'champagne'
+        assign vul = '#e3c27a'
+      when 'mousserend'
+        assign vul = '#ecd98f'
+    endcase
+  -%}
+  <svg class="fles" viewBox="0 0 60 200" aria-hidden="true">
+    <defs><clipPath id="fles-{{ product.id }}"><path d="M22 2h16v12c0 20 2 32 10 46 6 10 8 18 8 30v100c0 4-3 7-7 7H11c-4 0-7-3-7-7V90c0-12 2-20 8-30 8-14 10-26 10-46z"/></clipPath></defs>
+    <path d="M22 2h16v12c0 20 2 32 10 46 6 10 8 18 8 30v100c0 4-3 7-7 7H11c-4 0-7-3-7-7V90c0-12 2-20 8-30 8-14 10-26 10-46z" fill="#0d0a09"/>
+    <rect y="{{ y }}" width="60" height="130" fill="{{ vul }}" opacity="{{ dek }}" clip-path="url(#fles-{{ product.id }})"/>
+    <g fill="none" stroke="#c98559" stroke-width="1.6" stroke-linejoin="round"><path d="M22 2h16v12c0 20 2 32 10 46 6 10 8 18 8 30v100c0 4-3 7-7 7H11c-4 0-7-3-7-7V90c0-12 2-20 8-30 8-14 10-26 10-46z"/><path d="M4 150 56 190M30 197 56 160M4 120h52"/><path d="M21 14h18"/></g>
+    <g fill="#c98559"><circle cx="4" cy="120" r="2.6"/><circle cx="56" cy="120" r="2.6"/><circle cx="56" cy="160" r="2.6"/><circle cx="4" cy="150" r="2.6"/><circle cx="30" cy="197" r="2.6"/><circle cx="12" cy="60" r="2.2"/><circle cx="48" cy="60" r="2.2"/></g>
+  </svg>
+{%- endif -%}

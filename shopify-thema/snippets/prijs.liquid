@@ -1,0 +1,11 @@
+{%- doc -%}
+  Prijs van een variant, met van-prijs en prijs per liter als die in Shopify is ingevuld.
+  @param {variant} variant
+{%- enddoc -%}
+<span class="prijs">
+  {%- if variant.compare_at_price > variant.price -%}<s><span class="sr">Van </span>{{ variant.compare_at_price | money }}</s> {% endif -%}
+  <strong>{{ variant.price | money }}</strong>
+  {%- if variant.unit_price_measurement -%}
+    <small>{{ variant.unit_price | money }} per {% if variant.unit_price_measurement.reference_value != 1 %}{{ variant.unit_price_measurement.reference_value }} {% endif %}{{ variant.unit_price_measurement.reference_unit }}</small>
+  {%- endif -%}
+</span>

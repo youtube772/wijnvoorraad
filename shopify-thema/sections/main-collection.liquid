@@ -1,0 +1,20 @@
+<section class="wrap blok eerste">
+  <h1>{{ collection.title }}</h1>
+  {%- if collection.description != blank -%}<div class="rte intro">{{ collection.description }}</div>{%- endif -%}
+  {%- if section.settings.menu.links.size > 0 -%}
+    <nav class="chips" aria-label="Soorten wijn">{% for link in section.settings.menu.links %}<a class="chip" href="{{ link.url }}"{% if link.current %} aria-current="page"{% endif %}>{{ link.title }}</a>{% endfor %}</nav>
+  {%- endif -%}
+  {%- paginate collection.products by 24 -%}
+    {% render 'filters', bron: collection, wis_url: collection.url %}
+    <p class="telling">{{ collection.products_count }} {% if collection.products_count == 1 %}wijn{% else %}wijnen{% endif %} · prijzen inclusief btw</p>
+    {%- if collection.products.size > 0 -%}
+      <div class="raster">{% for product in collection.products %}{% render 'wijn-kaart', product: product %}{% endfor %}</div>
+      {% render 'paginering', paginate: paginate %}
+    {%- else -%}
+      <p class="leeg">Geen wijn past bij al deze filters tegelijk. <a href="{{ collection.url }}">Wis de filters</a>.</p>
+    {%- endif -%}
+  {%- endpaginate -%}
+</section>
+{% schema %}
+{"name":"Collectie","settings":[{"type":"link_list","id":"menu","label":"Menu met soorten wijn"}]}
+{% endschema %}

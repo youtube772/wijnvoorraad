@@ -1,0 +1,10 @@
+{%- layout none -%}
+{%- paginate collection.products by 250 -%}
+[{%- assign eerste = true -%}
+{%- for product in collection.products -%}
+  {%- if product.available and product.type != blank -%}
+    {%- unless eerste -%},{%- endunless -%}{%- assign eerste = false -%}
+    {%- render 'wijn-json', product: product -%}
+  {%- endif -%}
+{%- endfor -%}]
+{%- endpaginate -%}

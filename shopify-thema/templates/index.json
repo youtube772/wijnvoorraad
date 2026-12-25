@@ -1,0 +1,149 @@
+{
+  "sections": {
+    "held": {
+      "type": "held",
+      "blocks": {
+        "b1": {
+          "type": "pad",
+          "settings": {
+            "titel": "Wijnkompas",
+            "tekst": "Vier korte vragen, dan wijzen we drie wijnen aan",
+            "url": "/pages/wijnkompas"
+          }
+        },
+        "b2": {
+          "type": "pad",
+          "settings": {
+            "titel": "Wijn bij je gerecht",
+            "tekst": "Vertel wat je eet, wij kiezen de wijn",
+            "url": "/pages/wijn-bij-je-gerecht"
+          }
+        },
+        "b3": {
+          "type": "pad",
+          "settings": {
+            "titel": "Proefpakketten",
+            "tekst": "Drie wijnen rond één thema",
+            "url": "/#proefpakketten"
+          }
+        }
+      },
+      "block_order": [
+        "b1",
+        "b2",
+        "b3"
+      ],
+      "settings": {
+        "boven": "Je gids door wijnland",
+        "titel": "De juiste wijn, zonder eindeloos zoeken",
+        "tekst": "Vertel wat je eet en wat je lekker vindt. Wij wijzen de wijn aan: gekozen op smaak, eerlijk geprijsd.",
+        "knop1": "Help mij kiezen",
+        "knop1_url": "/pages/wijnkompas",
+        "knop2": "Bekijk alle wijnen",
+        "knop2_url": "/collections/all"
+      }
+    },
+    "week": {
+      "type": "wijn-van-de-week",
+      "settings": {
+        "boven": "Wijn van de week"
+      }
+    },
+    "uitgelicht": {
+      "type": "uitgelicht",
+      "settings": {
+        "titel": "Onze aanraders",
+        "collectie": "all",
+        "aantal": 8
+      }
+    },
+    "soorten": {
+      "type": "tegels",
+      "blocks": {
+        "b1": {
+          "type": "tegel",
+          "settings": {
+            "titel": "Rood",
+            "tekst": "Van soepel tot krachtig",
+            "url": "/collections/rood"
+          }
+        },
+        "b2": {
+          "type": "tegel",
+          "settings": {
+            "titel": "Wit",
+            "tekst": "Van strak tot romig",
+            "url": "/collections/wit"
+          }
+        },
+        "b3": {
+          "type": "tegel",
+          "settings": {
+            "titel": "Rosé",
+            "tekst": "Fris en droog",
+            "url": "/collections/rose"
+          }
+        },
+        "b4": {
+          "type": "tegel",
+          "settings": {
+            "titel": "Bubbels",
+            "tekst": "Champagne en cava",
+            "url": "/collections/bubbels"
+          }
+        }
+      },
+      "block_order": [
+        "b1",
+        "b2",
+        "b3",
+        "b4"
+      ],
+      "settings": {
+        "titel": "Kies op soort"
+      }
+    },
+    "pakketten": {
+      "type": "proefpakketten",
+      "blocks": {
+        "b1": {
+          "type": "pakket",
+          "settings": {
+            "titel": "Champagne-ontdekking",
+            "tekst": "Van klassieke brut tot pure Chardonnay."
+          }
+        },
+        "b2": {
+          "type": "pakket",
+          "settings": {
+            "titel": "Rosé, van terras tot tafel",
+            "tekst": "Van zonnig terrasglas tot een rosé met de diepte van rood."
+          }
+        },
+        "b3": {
+          "type": "pakket",
+          "settings": {
+            "titel": "Witte Bourgogne",
+            "tekst": "Van strak en mineraal naar rijk en romig."
+          }
+        }
+      },
+      "block_order": [
+        "b1",
+        "b2",
+        "b3"
+      ],
+      "settings": {
+        "titel": "Proefpakketten",
+        "tekst": "Drie wijnen rond één thema, om thuis naast elkaar te proeven of om cadeau te geven."
+      }
+    }
+  },
+  "order": [
+    "held",
+    "week",
+    "uitgelicht",
+    "soorten",
+    "pakketten"
+  ]
+}

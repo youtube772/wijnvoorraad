@@ -1,0 +1,35 @@
+<section class="wrap blok eerste smal">
+  <h1>Winkelmandje</h1>
+  {%- if cart.item_count == 0 -%}
+    <p class="leeg">Je mandje is nog leeg.</p><a class="knop" href="{{ routes.all_products_collection_url }}">Bekijk alle wijnen</a>
+  {%- else -%}
+    <form action="{{ routes.cart_url }}" method="post" id="mandje">
+      {%- for item in cart.items -%}
+        <div class="regel">
+          <a class="regel-beeld" href="{{ item.url }}" tabindex="-1" aria-hidden="true">{% render 'wijn-beeld', product: item.product, breedte: 160 %}</a>
+          <div>
+            <a href="{{ item.url }}"><b>{{ item.product.title }}</b></a>
+            <small>{{ item.product.vendor }}{% unless item.product.has_only_default_variant %} · {{ item.variant.title }}{% endunless %} · {{ item.original_price | money }} per fles</small>
+            {%- for d in item.line_level_discount_allocations -%}<small class="korting">{{ d.discount_application.title | escape }}: −{{ d.amount | money }}</small>{%- endfor -%}
+            <div class="regel-acties">
+              <div class="aantal"><button type="button" data-stap="-1" aria-label="Eén minder">−</button><input type="number" name="updates[]" value="{{ item.quantity }}" min="0" inputmode="numeric" aria-label="Aantal {{ item.product.title | escape }}"><button type="button" data-stap="1" aria-label="Eén meer">+</button></div>
+              <a class="tekstlink" href="{{ item.url_to_remove }}">Verwijder</a>
+            </div>
+          </div>
+          <div class="regel-prijs">{% if item.original_line_price != item.final_line_price %}<s><span class="sr">Was </span>{{ item.original_line_price | money }}</s> {% endif %}<b>{{ item.final_line_price | money }}</b></div>
+        </div>
+      {%- endfor -%}
+      <button class="knop-licht" name="update" formnovalidate>Aantallen bijwerken</button>
+      <div class="som">
+        {%- for d in cart.cart_level_discount_applications -%}<p><span>{{ d.title | escape }}</span><span>−{{ d.total_allocated_amount | money }}</span></p>{%- endfor -%}
+        <p class="som-totaal"><span>Subtotaal</span><span>{{ cart.total_price | money }}</span></p>
+        <p class="klein">Inclusief btw. {{ settings.verzend_tekst | escape }}</p>
+      </div>
+      <label class="vink leeftijd"><input type="checkbox" name="attributes[18 jaar of ouder]" value="Ja, bevestigd door de klant" required> <span>Ik ben 18 jaar of ouder. Ik weet dat de bezorger om mijn identiteitsbewijs vraagt en de wijn alleen aan mij persoonlijk afgeeft.</span></label>
+      <button class="knop groot" name="checkout">Afrekenen</button>
+    </form>
+  {%- endif -%}
+</section>
+{% schema %}
+{"name":"Winkelmandje"}
+{% endschema %}

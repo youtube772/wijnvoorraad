@@ -1,0 +1,17 @@
+{%- assign c = section.settings.collectie -%}
+{%- if c.products.size > 0 -%}
+<section class="wrap blok">
+  <div class="blok-kop"><div><h2>{{ section.settings.titel | escape }}</h2>{% if section.settings.tekst != blank %}<p>{{ section.settings.tekst | escape }}</p>{% endif %}</div><a class="tekstlink" href="{{ c.url }}">Bekijk alles</a></div>
+  <div class="raster">{% for product in c.products limit: section.settings.aantal %}{% render 'wijn-kaart', product: product %}{% endfor %}</div>
+</section>
+{%- elsif request.design_mode -%}
+  <p class="wrap let-op">Alleen zichtbaar voor jou: kies een collectie met wijnen voor dit blok.</p>
+{%- endif -%}
+{% schema %}
+{"name":"Uitgelichte wijnen","settings":[
+  {"type":"text","id":"titel","label":"Titel","default":"Onze aanraders"},
+  {"type":"text","id":"tekst","label":"Tekst"},
+  {"type":"collection","id":"collectie","label":"Collectie"},
+  {"type":"range","id":"aantal","label":"Aantal wijnen","min":3,"max":12,"step":1,"default":6}
+],"presets":[{"name":"Uitgelichte wijnen"}]}
+{% endschema %}
